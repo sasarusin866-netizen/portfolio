@@ -112,7 +112,7 @@ test('прод: меню, шрифты, ссылки на документы и 
   await page.goto('/');
   await expect(page.locator('#screen-menu')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#screen-loading')).toBeHidden();
-  await expect(page).toHaveTitle('Письмо до восхода');
+  await expect(page).toHaveTitle('Тихая слобода — Письмо до восхода');
   await expect(page.locator('h1')).toHaveText('Письмо до восхода');
   await expect(page.locator('#hud-time')).toHaveText('1:30');
   await expect(page.locator('#hud-letters')).toContainText('0');
@@ -345,7 +345,7 @@ test('письма, победа, рекорд в localStorage и повторн
   expect(titleText && titleText.length > 3).toBe(true);
   await expect(page.locator('#win-summary')).toContainText(timeText!);
   await expect(page.locator('#win-record')).toBeVisible();
-  await expect(page.locator('#btn-win-again')).toBeFocused();
+  await expect(page.locator('#btn-win-next')).toBeFocused();
 
   // Витринный artifacts/desktop-win.png снимает scripts/qa-bot.mjs честным проходом.
   // Этот тест использует телепорт, поэтому его экран победы в artifacts не сохраняется.
@@ -358,8 +358,8 @@ test('письма, победа, рекорд в localStorage и повторн
   expect(storedBest).toBeCloseTo(won.best!, 2);
   expect(storedBest).toBeCloseTo(won.elapsed, 1);
 
-  // Enter на «Ещё раз» запускает новую смену, рекорд остаётся.
-  await page.keyboard.press('Enter');
+  // «Повторить район» запускает новую смену, рекорд остаётся.
+  await page.locator('#btn-win-again').click();
   await expect.poll(async () => (await snap(page)).state).toBe('playing');
   const again = await snap(page);
   expect(again.letters).toBe(0);
@@ -654,7 +654,7 @@ test.describe('мобильный 390x844 (DPR 2, touch)', () => {
     await expect(page.locator('#screen-win')).toBeVisible({ timeout: 5000 });
     const won = await snap(page);
     expect(won.state).toBe('won');
-    await expect(page.locator('#btn-win-again')).toBeFocused();
+    await expect(page.locator('#btn-win-next')).toBeFocused();
     await page.waitForTimeout(200);
     const m = await expectStageFits(page, 390, 844);
     expect(m.panel).not.toBeNull();
@@ -771,4 +771,96 @@ test.describe('prefers-reduced-motion: reduce', () => {
     expect((await snap(page)).state).toBe('playing');
     expect(errors).toEqual([]);
   });
+});
+
+// ---------------------------------------------------------------------------
+// 10. Кампания из трёх районов
+// ---------------------------------------------------------------------------
+
+test('кампания: выбор района, жест 67, «Дальше», финал и отдельные рекорды', async ({ page }) => {
+  const errors = watch(page);
+  await gotoMenu(page);
+  const cards = page.locator('.level-card');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#route-label')).toHaveText('Район 1 из 3 · Тихая слобода');
+
+  await cards.nth(1).click();
+  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.nth(0)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#route-label')).toHaveText('Район 2 из 3 · Крыши и голубятни');
+  await page.locator('#btn-start').click();
+  await expect.poll(async () => (await snap(page)).levelId).toBe('kryshi');
+  expect((await snap(page)).state).toBe('playing');
+  await expect(page.locator('#hud-time')).toHaveText('1:45');
+  await expect(page.locator('#hud-letters')).toContainText('0 / 4');
+  await expect(page).toHaveTitle('Крыши и голубятни — Письмо до восхода');
+
+  const finish = async () => {
+    const level = await page.evaluate(() => window.__PISMO__!.level);
+    for (let i = 0; i < level.letters.length; i++) {
+      const l = level.letters[i];
+      await page.evaluate(([x, y]) => window.__PISMO__!.teleport(x, y), [l.x - 6, l.y - 30] as [number, number]);
+      await expect.poll(async () => (await snap(page)).letters, { timeout: 5000 }).toBe(i + 1);
+    }
+    const goal = level.goal;
+    await page.evaluate(([x, y]) => window.__PISMO__!.teleport(x, y), [goal.x + 6, goal.y + 4] as [number, number]);
+    await expect.poll(async () => (await snap(page)).state, { timeout: 5000 }).toBe('won');
+    const s = await snap(page);
+    expect(s.celebrating).toBe(true);
+    expect(s.celebrationLeft).toBeGreaterThan(0);
+    await expect(page.locator('#screen-win')).toBeHidden();
+  };
+
+  await finish();
+  // Праздничный жест заканчивается сам, затем открывается карточка района.
+  await expect.poll(async () => (await snap(page)).celebrating, { timeout: 6000 }).toBe(false);
+  await expect(page.locator('#screen-win')).toBeVisible();
+  await expect(page.locator('#win-eyebrow')).toHaveText('Район 2 из 3 пройден');
+  await expect(page.locator('#win-title')).toHaveText('Письма доставлены');
+  await expect(page.locator('#btn-win-next')).toBeFocused();
+  await expect(page.locator('#btn-win-next')).toContainText('Площадь ворчунов');
+  const saved = await page.evaluate(() => ({
+    kryshi: localStorage.getItem('pismo.v2.best.kryshi'),
+    vorchuny: localStorage.getItem('pismo.v2.best.vorchuny'),
+    legacy: localStorage.getItem('pismo.v1.best'),
+  }));
+  expect(saved.kryshi).not.toBeNull();
+  expect(saved.vorchuny).toBeNull();
+  expect(saved.legacy).toBeNull();
+  const kryshiBest = (await snap(page)).best;
+  expect(kryshiBest).not.toBeNull();
+
+  // Enter на основной кнопке ведёт в следующий район, а не повторяет текущий.
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await snap(page)).levelId).toBe('vorchuny');
+  const third = await snap(page);
+  expect(third.state).toBe('playing');
+  expect(third.levelIndex).toBe(2);
+  expect(third.best).toBeNull();
+  await expect(page.locator('#hud-time')).toHaveText('1:50');
+  await expect(page.locator('#hud-letters')).toContainText('0 / 3');
+  await expect(page.locator('#route-label')).toHaveText('Район 3 из 3 · Площадь ворчунов');
+
+  await finish();
+  // Enter во время жеста только закрывает праздник и показывает финальную карточку.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#screen-win')).toBeVisible();
+  await expect(page.locator('#win-eyebrow')).toHaveText('Кампания пройдена');
+  await expect(page.locator('#win-title')).toHaveText('Три района позади');
+  await expect(page.locator('#btn-win-next')).toBeHidden();
+  await expect(page.locator('#btn-win-again')).toBeFocused();
+  await expect(page.locator('#btn-win-again')).toContainText('Сыграть ещё раз');
+  await expect.poll(async () => page.evaluate(() => localStorage.getItem('pismo.v2.best.vorchuny'))).not.toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('pismo.v2.best.kryshi'))).toBe(saved.kryshi);
+
+  // Финальная кнопка начинает третий район заново, рекорды районов остаются на месте.
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await snap(page)).state).toBe('playing');
+  const again = await snap(page);
+  expect(again.levelId).toBe('vorchuny');
+  expect(again.letters).toBe(0);
+  expect(again.celebrating).toBe(false);
+  expect(again.best).toBeCloseTo((await page.evaluate(() => Number(localStorage.getItem('pismo.v2.best.vorchuny'))))!, 2);
+  expect(errors).toEqual([]);
 });

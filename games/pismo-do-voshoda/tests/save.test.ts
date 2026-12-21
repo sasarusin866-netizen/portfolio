@@ -5,8 +5,10 @@ import {
   formatSeconds,
   getLocalStorage,
   readBest,
+  readLevelBest,
   readMuted,
   writeBest,
+  writeLevelBest,
   writeMuted,
 } from '../src/game';
 import type { KeyValueStore } from '../src/game';
@@ -43,6 +45,24 @@ describe('Сохранения и форматирование', () => {
     expect(writeBest(store, 42.637)).toBe(true);
     expect(store.data[SAVE_KEYS.best]).toBe('42.64');
     expect(readBest(store)).toBeCloseTo(42.64, 5);
+  });
+
+  it('у каждого района свой рекорд, а первый совместим со старым ключом', () => {
+    const store = memoryStore({ [SAVE_KEYS.best]: '44.5' });
+    expect(readLevelBest(store, 'sloboda')).toBe(44.5);
+    expect(writeLevelBest(store, 'sloboda', 41.236)).toBe(true);
+    expect(store.data[SAVE_KEYS.best]).toBe('41.24');
+    expect(writeLevelBest(store, 'kryshi', 80.444)).toBe(true);
+    expect(writeLevelBest(store, 'vorchuny', 67.555)).toBe(true);
+    expect(store.data['pismo.v2.best.kryshi']).toBe('80.44');
+    expect(store.data['pismo.v2.best.vorchuny']).toBe('67.56');
+    expect(readLevelBest(store, 'kryshi')).toBe(80.44);
+    expect(readLevelBest(store, 'vorchuny')).toBe(67.56);
+    expect(readBest(store)).toBe(41.24);
+    // Один район не перетирает и не подхватывает рекорд другого.
+    expect(readLevelBest(memoryStore({ 'pismo.v2.best.kryshi': '72' }), 'sloboda')).toBeNull();
+    expect(readLevelBest(store, 'unknown')).toBeNull();
+    expect(writeLevelBest(null, 'kryshi', 20)).toBe(false);
   });
 
   it('битые или нереальные значения считаются отсутствием рекорда', () => {

@@ -6,6 +6,8 @@
 export const SAVE_KEYS = {
   best: 'pismo.v1.best',
   mute: 'pismo.v1.mute',
+  /** Префикс личных рекордов новых уровней кампании. */
+  levelBestPrefix: 'pismo.v2.best.',
 } as const;
 
 export interface KeyValueStore {
@@ -41,6 +43,35 @@ export function writeBest(store: KeyValueStore | null | undefined, seconds: numb
   if (!store || !Number.isFinite(seconds) || seconds <= 0) return false;
   try {
     store.setItem(SAVE_KEYS.best, String(Math.round(seconds * 100) / 100));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Рекорд конкретного района. Первый район читает старый ключ v1. */
+export function levelBestKey(levelId: string): string {
+  if (levelId === 'sloboda') return SAVE_KEYS.best;
+  return `${SAVE_KEYS.levelBestPrefix}${levelId.replace(/[^a-z0-9-]/gi, '')}`;
+}
+
+export function readLevelBest(store: KeyValueStore | null | undefined, levelId: string): number | null {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(levelBestKey(levelId));
+    if (raw === null) return null;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0 || value > 3600) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLevelBest(store: KeyValueStore | null | undefined, levelId: string, seconds: number): boolean {
+  if (!store || !Number.isFinite(seconds) || seconds <= 0) return false;
+  try {
+    store.setItem(levelBestKey(levelId), String(Math.round(seconds * 100) / 100));
     return true;
   } catch {
     return false;

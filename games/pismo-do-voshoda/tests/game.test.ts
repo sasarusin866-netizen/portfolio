@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DT, LEVEL, PHYS, PismoGame, createGame, rankFor } from '../src/game';
 import type { GameEvent, InputFrame, LevelDef, Snapshot } from '../src/game';
 
@@ -444,7 +444,8 @@ describe('Письмо до восхода: сбор, ящик, исходы', (
     step(g, 1);
     expect(g.checkpoint).toBe(1);
     expect(g.takeEvents()).toContainEqual({ type: 'checkpoint', index: 1 });
-    g.teleport(560, 170);
+    // Дом больше не висит над второй водой: провал теперь один, у 688..716.
+    g.teleport(700, 185);
     for (let i = 0; i < 60 && g.deaths === 0; i++) g.update(idle);
     expect(g.deaths).toBe(1);
     expect(g.player.x).toBe(300 - LEVEL.playerW / 2);

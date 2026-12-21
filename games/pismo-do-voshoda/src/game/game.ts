@@ -1,6 +1,8 @@
 import type {
   CheckpointDef,
+  EnemyView,
   GameEvent,
+  HintKind,
   InputFrame,
   LevelDef,
   OneWay,
@@ -63,6 +65,14 @@ export interface PlayerState {
   facing: 1 | -1;
 }
 
+interface EnemyRuntime extends EnemyView {
+  minX: number;
+  maxX: number;
+  speed: number;
+  /** Сколько секунд ворчун ещё ошарашен и не двигается. */
+  stun: number;
+}
+
 /**
  * Чистая логика уровня. Один экземпляр = одна смена.
  * Никаких обращений к DOM, случайности и реального времени: только update(input).
@@ -83,6 +93,9 @@ export class PismoGame {
   rank: RankInfo | null = null;
   cheerTimer = 0;
   hintTimer = 0;
+  hintKind: HintKind | null = null;
+  guardTimer = 0;
+  enemies: EnemyRuntime[] = [];
   steps = 0;
 
   private jumpBuffer = 0;
@@ -98,7 +111,25 @@ export class PismoGame {
     this.best = options.best ?? null;
     this.player = this.spawnPlayer();
     this.collected = level.letters.map(() => false);
+    this.resetEnemies();
     this.timeLeft = this.timeLimit;
+  }
+
+  private resetEnemies(): void {
+    this.enemies = (this.level.enemies ?? []).map((e) => ({
+      id: e.id,
+      x: e.x,
+      y: e.y,
+      w: e.w,
+      h: e.h,
+      dir: e.dir,
+      carrying: null,
+      stunned: false,
+      minX: e.minX,
+      maxX: e.maxX,
+      speed: e.speed,
+      stun: 0,
+    }));
   }
 
   private spawnPlayer(): PlayerState {
@@ -128,6 +159,8 @@ export class PismoGame {
     this.rank = null;
     this.cheerTimer = 0;
     this.hintTimer = 0;
+    this.hintKind = null;
+    this.guardTimer = 0;
     this.jumpBuffer = 0;
     this.coyote = 0;
     this.jumpCutArmed = false;
@@ -135,6 +168,7 @@ export class PismoGame {
     this.lockedCooldown = 0;
     this.steps = 0;
     this.events = [];
+    this.resetEnemies();
   }
 
   pause(): void {
@@ -181,7 +215,10 @@ export class PismoGame {
     this.steps += 1;
     this.cheerTimer = Math.max(0, this.cheerTimer - DT);
     this.hintTimer = Math.max(0, this.hintTimer - DT);
+    if (this.hintTimer === 0) this.hintKind = null;
     this.lockedCooldown = Math.max(0, this.lockedCooldown - DT);
+    this.guardTimer = Math.max(0, this.guardTimer - DT);
+    this.updateEnemies();
 
     const p = this.player;
     const wasOnGround = p.onGround;
@@ -295,20 +332,98 @@ export class PismoGame {
 
     // 10. Финишный ящик.
     if (overlaps(p, this.level.goal)) {
-      if (this.letters === this.level.letters.length) {
+    if (this.letters === this.level.letters.length) {
         this.finishWin();
         return;
       }
       if (this.lockedCooldown <= 0) {
         this.lockedCooldown = 1.4;
         this.hintTimer = 2.2;
+        this.hintKind = 'locked';
         this.events.push({ type: 'locked' });
       }
     }
 
+    // 10.5. Зелёные ворчуны: касание отбирает последнее собранное письмо.
+    this.touchEnemies();
+
     // 11. Вода и падение за пределы уровня.
     if (p.y > this.level.deathY || p.y > this.level.height + 40) {
       this.respawnAtCheckpoint();
+    }
+  }
+
+  private updateEnemies(): void {
+    for (const e of this.enemies) {
+      if (e.stun > 0) {
+        e.stun = Math.max(0, e.stun - DT);
+        e.stunned = e.stun > 0;
+        continue;
+      }
+      const speed = e.speed * (e.carrying !== null ? 1.3 : 1);
+      e.x += e.dir * speed * DT;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x + e.w >= e.maxX) {
+        e.x = e.maxX - e.w;
+        e.dir = -1;
+      }
+    }
+  }
+
+  private touchEnemies(): void {
+    if (this.enemies.length === 0) return;
+    const p = this.player;
+    for (const e of this.enemies) {
+      if (this.guardTimer > 0 || !overlaps(p, e)) continue;
+      // Ворчун отскакивает от героя в противоположную сторону.
+      const away: 1 | -1 = e.x + e.w / 2 >= p.x + p.w / 2 ? 1 : -1;
+      const ex = e.x + e.w / 2;
+      const ey = e.y + e.h / 2;
+      if (e.carrying !== null) {
+        const index = e.carrying;
+        e.carrying = null;
+        e.stun = 0.9;
+        e.stunned = true;
+        this.collected[index] = true;
+        this.letters += 1;
+        this.guardTimer = 0.8;
+        this.cheerTimer = 0.28;
+        p.vx = -away * 90;
+        p.vy = -150;
+        p.onGround = false;
+        this.hintTimer = 1.5;
+        this.hintKind = 'recover';
+        this.events.push({ type: 'recover', index, enemy: e.id, x: ex, y: ey });
+        continue;
+      }
+      if (e.stunned) continue;
+      let index = -1;
+      for (let i = this.collected.length - 1; i >= 0; i--) {
+        if (this.collected[i]) {
+          index = i;
+          break;
+        }
+      }
+      p.vx = -away * 125;
+      p.vy = -175;
+      p.onGround = false;
+      this.guardTimer = 1.05;
+      this.hintTimer = 2.0;
+      if (index >= 0) {
+        this.collected[index] = false;
+        this.letters -= 1;
+        e.carrying = index;
+        e.dir = away;
+        this.hintKind = 'theft';
+        this.events.push({ type: 'theft', index, enemy: e.id, x: ex, y: ey });
+      } else {
+        e.stun = 0.25;
+        e.stunned = true;
+        this.hintKind = 'bump';
+        this.events.push({ type: 'bump', enemy: e.id, x: ex, y: ey });
+      }
     }
   }
 
@@ -395,6 +510,18 @@ export class PismoGame {
       rank: this.rank ? this.rank.code : null,
       cheerTimer: this.cheerTimer,
       hintTimer: this.hintTimer,
+      hintKind: this.hintKind,
+      guardTimer: this.guardTimer,
+      enemies: this.enemies.map((e) => ({
+        id: e.id,
+        x: e.x,
+        y: e.y,
+        w: e.w,
+        h: e.h,
+        dir: e.dir,
+        carrying: e.carrying,
+        stunned: e.stun > 0,
+      })),
       steps: this.steps,
     };
   }

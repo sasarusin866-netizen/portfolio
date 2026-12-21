@@ -388,6 +388,172 @@ button {
   color: #6a6f63;
 }
 
+/* Выбор района кампании: три карточки в один ряд, на низком кадре — компактные. */
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.level-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 9px 9px;
+  border: 2px solid #b8a98d;
+  border-radius: 2px;
+  background: #fbf5e7;
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms steps(2, end), border-color 120ms steps(2, end);
+}
+
+.level-card:hover {
+  border-color: #7a6a4f;
+  background: #fff9e9;
+}
+
+.level-card.is-selected {
+  border-color: var(--ink);
+  background: #fff3cf;
+  box-shadow: inset 0 -4px 0 var(--ochre);
+}
+
+.level-card:focus-visible {
+  outline: 3px solid var(--brick);
+  outline-offset: 2px;
+}
+
+.level-card__num {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.level-card.is-selected .level-card__num {
+  background: var(--brick);
+}
+
+.level-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.level-card__name {
+  font-size: clamp(12px, 1.55cqmin, 15px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.level-card__meta {
+  font-family: var(--mono);
+  font-size: clamp(9px, 1.1cqmin, 11px);
+  line-height: 1.25;
+  color: #6d604d;
+}
+
+/* На телефоне три карточки в ряд слишком узкие: читаем их списком, не мельчая шрифт. */
+@media (max-width: 520px) {
+  .panel--menu > .panel__eyebrow {
+    display: none;
+  }
+  .panel--menu .levels {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .panel--menu .level-card {
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 6px 8px 7px;
+  }
+  .panel--menu .level-card__num {
+    width: 24px;
+    height: 24px;
+  }
+  .panel--menu .level-card__body {
+    flex: 1 1 auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+  .panel--menu .level-card__name {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .panel--menu .level-card__meta {
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+}
+
+/* Кадр 16:9 на телефоне невысок: в меню остаются только выбор района и старт. */
+@container (max-height: 290px) {
+  .panel--menu {
+    gap: 4px;
+    padding: 7px 10px 8px;
+    border-top-width: 4px;
+  }
+  .panel--menu > .panel__eyebrow,
+  .panel--menu .menu__fine,
+  .panel--menu .menu__hint,
+  .panel--menu .level-card__meta {
+    display: none;
+  }
+  .panel--menu h2 {
+    font-size: 20px;
+    line-height: 1;
+  }
+  .panel--menu .lead {
+    font-size: 11px;
+    line-height: 1.24;
+  }
+  .panel--menu .levels {
+    gap: 5px;
+  }
+  .panel--menu .level-card {
+    min-height: 44px;
+    gap: 5px;
+    padding: 5px 6px 8px;
+  }
+  .panel--menu .level-card__num {
+    width: 21px;
+    height: 21px;
+    font-size: 11px;
+  }
+  .panel--menu .level-card__name {
+    font-size: 10.5px;
+    line-height: 1.14;
+  }
+  .panel--menu .panel__hint {
+    line-height: 1.25;
+  }
+  .panel--menu .panel__actions {
+    margin-top: 0;
+  }
+  .panel--menu .panel__actions .btn--primary {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Загрузка                                                            */
 /* ------------------------------------------------------------------ */

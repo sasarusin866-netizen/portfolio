@@ -12,6 +12,9 @@ export type SoundName =
   | 'checkpoint'
   | 'locked'
   | 'splash'
+  | 'theft'
+  | 'recover'
+  | 'bump'
   | 'win'
   | 'lose';
 
@@ -199,6 +202,21 @@ export class Sfx {
         this.noise(0, 0.36, 0.3, 1100);
         this.tone(190, 0, 0.3, 'sine', 0.22, 60);
         this.tone(420, 0.02, 0.12, 'triangle', 0.1, 220);
+        break;
+      case 'theft':
+        this.tone(554, 0, 0.08, 'square', 0.09, 440);
+        this.tone(440, 0.09, 0.1, 'square', 0.09, 330);
+        this.tone(294, 0.2, 0.18, 'triangle', 0.13, 220);
+        this.noise(0.01, 0.1, 0.06, 1500);
+        break;
+      case 'recover':
+        this.tone(440, 0, 0.07, 'triangle', 0.16, 660);
+        this.tone(660, 0.07, 0.1, 'triangle', 0.18);
+        this.tone(880, 0.15, 0.2, 'triangle', 0.17);
+        break;
+      case 'bump':
+        this.tone(150, 0, 0.13, 'sine', 0.26, 90);
+        this.noise(0, 0.1, 0.1, 650);
         break;
       case 'win':
         this.tone(262, 0, 0.5, 'triangle', 0.12);

@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#1B2421" />
     <meta
       name="description"
-      content="Письмо до восхода: маленький пиксельный платформер о почтальоне, который собирает три письма до рассвета. Один уровень, 90 секунд."
+      content="Письмо до восхода: пиксельный платформер о почтальоне. Три района, паркур по крышам и ворчуны, у которых можно отбить украденное письмо."
     />
-    <title>Письмо до восхода</title>
+    <title>Письмо до восхода — три района</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./fonts/fonts.css" />
     <link rel="stylesheet" href="./src/style.css" />
@@ -17,7 +17,7 @@
     <div id="app">
       <header class="topbar">
         <div class="brand">
-          <p class="brand__eyebrow">Утренний рейс</p>
+          <p class="brand__eyebrow" id="route-label">Утренний рейс · три района</p>
           <h1 class="brand__title">Письмо до восхода</h1>
         </div>
         <div class="hud" id="hud" aria-label="Ход смены">
@@ -44,7 +44,7 @@
               width="384"
               height="216"
               role="img"
-              aria-label="Улица тихого городка на рассвете: почтальон в фуражке идёт по кирпичной мостовой, впереди письма и красный почтовый ящик."
+              aria-label="Тихая слобода на рассвете: почтальон в фуражке идёт по кирпичной мостовой, впереди письма и красный почтовый ящик."
             >
               Ваш браузер не умеет Canvas. Попробуйте открыть игру в другом браузере.
             </canvas>
@@ -77,16 +77,39 @@
 
             <section class="overlay" id="screen-menu" data-screen="menu" hidden aria-labelledby="menu-title">
               <div class="panel panel--menu">
-                <p class="panel__eyebrow">Утренний рейс · один уровень</p>
+                <p class="panel__eyebrow">Утренний рейс · три района</p>
                 <h2 id="menu-title">Письмо до восхода</h2>
                 <p class="lead">
-                  Соберите три письма и донесите их до красного ящика в конце улицы. На всю смену 90 секунд.
+                  Соберите письма и донесите их до красного ящика до рассвета. Три района: тихая улица, крыши и площадь ворчунов.
                 </p>
-                <p class="fine">Вода возвращает на последний флажок, а время не останавливается.</p>
-                <div class="panel__actions">
-                  <button class="btn btn--primary" id="btn-start" type="button" data-primary="menu">Начать смену</button>
+                <div class="levels" role="group" aria-label="Выберите район">
+                  <button class="level-card is-selected" type="button" data-level="0" aria-pressed="true">
+                    <span class="level-card__num">1</span>
+                    <span class="level-card__body">
+                      <span class="level-card__name">Тихая слобода</span>
+                      <span class="level-card__meta">90 с · 3 письма · вода</span>
+                    </span>
+                  </button>
+                  <button class="level-card" type="button" data-level="1" aria-pressed="false">
+                    <span class="level-card__num">2</span>
+                    <span class="level-card__body">
+                      <span class="level-card__name">Крыши и голубятни</span>
+                      <span class="level-card__meta">105 с · 4 письма · паркур</span>
+                    </span>
+                  </button>
+                  <button class="level-card" type="button" data-level="2" aria-pressed="false">
+                    <span class="level-card__num">3</span>
+                    <span class="level-card__body">
+                      <span class="level-card__name">Площадь ворчунов</span>
+                      <span class="level-card__meta">110 с · 3 письма · враги</span>
+                    </span>
+                  </button>
                 </div>
-                <p class="panel__hint">Enter или Space начинают игру. A, D и стрелки, прыжок на Space, W или стрелке вверх.</p>
+                <p class="fine menu__fine">Вода и пропасти возвращают на последний флажок. Ворчуны отбирают последнее собранное письмо: догоните воришку и коснитесь его.</p>
+                <div class="panel__actions">
+                  <button class="btn btn--primary" id="btn-start" type="button" data-primary="menu">Начать рейс</button>
+                </div>
+                <p class="panel__hint menu__hint">Enter или Space начинают выбранный район. A, D или стрелки: бег. Space, W или стрелка вверх: прыжок.</p>
               </div>
             </section>
 
@@ -107,7 +130,7 @@
 
             <section class="overlay" id="screen-win" data-screen="won" hidden aria-labelledby="win-title">
               <div class="panel panel--win">
-                <p class="panel__eyebrow">Смена закрыта</p>
+                <p class="panel__eyebrow" id="win-eyebrow">Район пройден</p>
                 <h2 id="win-title">Письма доставлены</h2>
                 <p class="lead" id="win-summary">Почта ушла до рассвета.</p>
                 <dl class="stats">
@@ -127,10 +150,11 @@
                 </dl>
                 <p class="record" id="win-record" hidden>Новый рекорд</p>
                 <div class="panel__actions">
-                  <button class="btn btn--primary" id="btn-win-again" type="button" data-primary="won">Ещё раз</button>
+                  <button class="btn btn--primary" id="btn-win-next" type="button" hidden>Дальше</button>
+                  <button class="btn btn--outline" id="btn-win-again" type="button">Сыграть ещё раз</button>
                   <button class="btn btn--outline" id="btn-win-menu" type="button" data-action="menu">В меню</button>
                 </div>
-                <p class="panel__hint">Enter или Space: сыграть ещё раз.</p>
+                <p class="panel__hint" id="win-hint">Enter или Space: сыграть ещё раз.</p>
               </div>
             </section>
 
@@ -160,7 +184,7 @@
           <span aria-hidden="true"> · </span>
           <a href="./privacy.html">Приватность</a>
         </p>
-        <p class="foot__hint">A, D или стрелки: бег. Space, W или стрелка вверх: прыжок. P: пауза. M: звук.</p>
+        <p class="foot__hint">A, D или стрелки: бег. Space, W или стрелка вверх: прыжок. P: пауза. M: звук. Три района, один рассвет.</p>
       </footer>
     </div>
     <script type="module" src="/src/main.ts"></script>

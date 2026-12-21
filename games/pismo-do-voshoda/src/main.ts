@@ -2,8 +2,20 @@
  * «Письмо до восхода»: точка входа, DOM, ввод, цикл, звук и связь логики с рендером.
  * Логика уровня живёт в src/game/ и ничего не знает про DOM.
  */
-import { DT, LEVEL, VIEW, createGame, formatClock, formatSeconds, getLocalStorage, readBest, readMuted, writeBest, writeMuted } from './game';
-import type { GameEvent, InputFrame, Snapshot } from './game';
+import {
+  DT,
+  LEVELS,
+  VIEW,
+  createGame,
+  formatClock,
+  formatSeconds,
+  getLocalStorage,
+  readLevelBest,
+  readMuted,
+  writeLevelBest,
+  writeMuted,
+} from './game';
+import type { GameEvent, InputFrame, LevelDef, Snapshot } from './game';
 import { Renderer } from './render';
 import { Sfx } from './audio';
 import './style.css';
@@ -11,15 +23,28 @@ import './style.css';
 type Mode = 'loading' | 'menu' | 'playing' | 'paused' | 'won' | 'lost';
 
 interface PismoTestHook {
-  getState(): Snapshot & { state: Mode; best: number | null; muted: boolean };
+  getState(): Snapshot & {
+    state: Mode;
+    best: number | null;
+    muted: boolean;
+    levelIndex: number;
+    levelId: string;
+    levelTitle: string;
+    celebrating: boolean;
+    celebrationLeft: number;
+  };
   teleport(x: number, y: number): void;
   setTimeLeft(seconds: number): void;
-  level: typeof LEVEL;
+  readonly level: LevelDef;
   start(): void;
   restart(): void;
   toMenu(): void;
   pause(): void;
   resume(): void;
+  startLevel(index: number): void;
+  selectLevel(index: number): void;
+  nextLevel(): void;
+  skipCelebration(): void;
 }
 
 declare global {
@@ -44,9 +69,11 @@ function isButton(el: Element | null): boolean {
 
 const store = getLocalStorage(window);
 let muted = readMuted(store);
-let best: number | null = readBest(store);
-
-const game = createGame(LEVEL, { best });
+let levelIndex = 0;
+let best: number | null = readLevelBest(store, LEVELS[levelIndex].id);
+let game = createGame(LEVELS[levelIndex], { best });
+let celebrating = false;
+let celebrationLeft = 0;
 const sfx = new Sfx();
 sfx.setMuted(muted);
 
@@ -69,6 +96,7 @@ const ctx2d = canvas.getContext('2d', { alpha: false });
 if (!ctx2d) throw new Error('Canvas 2D недоступен');
 const ctx: CanvasRenderingContext2D = ctx2d;
 
+const routeLabel = $<HTMLParagraphElement>('route-label');
 const hudTime = $<HTMLSpanElement>('hud-time');
 const hudLetters = $<HTMLSpanElement>('hud-letters');
 const btnSound = $<HTMLButtonElement>('btn-sound');
@@ -77,6 +105,7 @@ const toast = $<HTMLParagraphElement>('toast');
 
 const btnStart = $<HTMLButtonElement>('btn-start');
 const btnResume = $<HTMLButtonElement>('btn-resume');
+const btnWinNext = $<HTMLButtonElement>('btn-win-next');
 const btnWinAgain = $<HTMLButtonElement>('btn-win-again');
 const btnLoseAgain = $<HTMLButtonElement>('btn-lose-again');
 const btnLeft = $<HTMLButtonElement>('btn-left');
@@ -84,6 +113,9 @@ const btnRight = $<HTMLButtonElement>('btn-right');
 const btnJump = $<HTMLButtonElement>('btn-jump');
 
 const winSummary = $<HTMLParagraphElement>('win-summary');
+const winEyebrow = $<HTMLElement>('win-eyebrow');
+const winTitle = $<HTMLElement>('win-title');
+const winHint = $<HTMLElement>('win-hint');
 const winTime = $<HTMLElement>('win-time');
 const winBest = $<HTMLElement>('win-best');
 const winRank = $<HTMLElement>('win-rank');
@@ -91,6 +123,7 @@ const winRankTitle = $<HTMLElement>('win-rank-title');
 const winRecord = $<HTMLElement>('win-record');
 const loseSummary = $<HTMLParagraphElement>('lose-summary');
 const pauseInfo = $<HTMLParagraphElement>('pause-info');
+const levelCards = Array.from(document.querySelectorAll<HTMLButtonElement>('.level-card'));
 
 const overlayEls: HTMLElement[] = Array.from(document.querySelectorAll<HTMLElement>('.overlay[data-screen]'));
 const touchButtons: HTMLButtonElement[] = [btnLeft, btnRight, btnJump];
@@ -112,7 +145,8 @@ function primaryFor(mode: Mode): HTMLButtonElement | null {
     case 'paused':
       return btnResume;
     case 'won':
-      return btnWinAgain;
+      if (celebrating) return null;
+      return levelIndex < LEVELS.length - 1 ? btnWinNext : btnWinAgain;
     case 'lost':
       return btnLoseAgain;
     default:
@@ -134,8 +168,9 @@ function updateSoundButton(): void {
 
 function setMode(next: Mode): void {
   mode = next;
+  const showWinCard = next === 'won' && !celebrating;
   for (const el of overlayEls) {
-    el.hidden = el.dataset.screen !== next;
+    el.hidden = el.dataset.screen !== next || (next === 'won' && !showWinCard);
   }
   const playing = next === 'playing';
   btnPause.disabled = !playing;
@@ -144,7 +179,7 @@ function setMode(next: Mode): void {
   if (!playing) {
     clearHeld();
   }
-  if (playing) {
+  if (playing || (next === 'won' && celebrating)) {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body) active.blur();
   } else {
@@ -210,6 +245,14 @@ function onKeyDown(e: KeyboardEvent): void {
     return;
   }
   if (mode === 'loading') return;
+
+  if (mode === 'won' && celebrating) {
+    if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || code === 'Escape') {
+      e.preventDefault();
+      if (!e.repeat) finishCelebration();
+    }
+    return;
+  }
 
   if (mode === 'playing') {
     if (MOVE_LEFT.has(code) || MOVE_RIGHT.has(code) || JUMP_KEYS.has(code)) {
@@ -319,7 +362,19 @@ btnPause.addEventListener('click', () => pauseGame());
 btnStart.addEventListener('click', () => startGame());
 btnResume.addEventListener('click', () => resumeGame());
 btnWinAgain.addEventListener('click', () => startGame());
+btnWinNext.addEventListener('click', () => startLevel(levelIndex + 1));
 btnLoseAgain.addEventListener('click', () => startGame());
+for (const card of levelCards) {
+  card.addEventListener('click', () => {
+    const next = Number(card.dataset.level);
+    if (Number.isInteger(next) && next >= 0 && next < LEVELS.length) chooseLevel(next);
+    sfx.unlock();
+    sfx.play('ui');
+  });
+}
+canvas.addEventListener('click', () => {
+  if (mode === 'won' && celebrating) finishCelebration();
+});
 for (const id of ['btn-pause-restart', 'btn-win-menu', 'btn-lose-menu', 'btn-pause-menu']) {
   const el = document.getElementById(id);
   if (!el) continue;
@@ -341,25 +396,81 @@ function resetTransient(): void {
   toast.textContent = '';
 }
 
+const LEVEL_ART: Record<string, string> = {
+  sloboda:
+    'Тихая слобода на рассвете: почтальон в фуражке идёт по кирпичной мостовой, впереди письма и красный почтовый ящик.',
+  kryshi:
+    'Крыши и голубятни: почтальон перепрыгивает пролёты между домами над туманным переулком, на крышах ждут письма и флажки.',
+  vorchuny:
+    'Площадь ворчунов: среди лавок, гирлянд и фонарей почтальон собирает письма, а зелёные ворчуны пытаются их утащить.',
+};
+
+/** Выбрать район в меню или по запросу теста. Экран и таймеры не трогает. */
+function chooseLevel(index: number): void {
+  if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) return;
+  levelIndex = index;
+  const level = LEVELS[index];
+  best = readLevelBest(store, level.id);
+  game = createGame(level, { best });
+  celebrating = false;
+  celebrationLeft = 0;
+  renderer.setLevel(level);
+  renderer.resetCamera();
+  resetTransient();
+  syncLevelUi();
+  syncHud(true);
+}
+
+function syncLevelUi(): void {
+  const level = game.level;
+  routeLabel.textContent = `Район ${levelIndex + 1} из ${LEVELS.length} · ${level.title}`;
+  canvas.setAttribute('aria-label', LEVEL_ART[level.id] ?? `${level.title}: пиксельный платформер о почтальоне.`);
+  document.title = `${level.title} — Письмо до восхода`;
+  levelCards.forEach((card, i) => {
+    const selected = i === levelIndex;
+    card.classList.toggle('is-selected', selected);
+    card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    const item = LEVELS[i];
+    const record = readLevelBest(store, item.id);
+    card.title = record === null ? `${item.title}: рекорда пока нет` : `${item.title}: лучшее время ${formatSeconds(record)}`;
+  });
+  btnStart.setAttribute('aria-label', `Начать район «${level.title}»`);
+  for (const el of levelCards) el.disabled = mode === 'playing';
+}
+
+function startLevel(index: number): void {
+  if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) return;
+  chooseLevel(index);
+  startGame();
+}
+
 function startGame(): void {
+  celebrating = false;
+  celebrationLeft = 0;
   game.reset();
   game.best = best;
+  renderer.setLevel(game.level);
   renderer.resetCamera();
   clearHeld();
   sfx.unlock();
   resetTransient();
   setMode('playing');
   sfx.play('start');
+  syncLevelUi();
   syncHud(true);
 }
 
 function enterMenu(): void {
+  celebrating = false;
+  celebrationLeft = 0;
   game.reset();
   game.best = best;
+  renderer.setLevel(game.level);
   renderer.resetCamera();
   sfx.resume();
   resetTransient();
   setMode('menu');
+  syncLevelUi();
   syncHud(true);
 }
 
@@ -385,16 +496,46 @@ function resumeGame(): void {
 function onWin(): void {
   const rank = game.rank;
   const elapsed = game.elapsed;
-  if (game.newBest) writeBest(store, Math.round(elapsed * 100) / 100);
+  if (game.newBest) writeLevelBest(store, game.level.id, Math.round(elapsed * 100) / 100);
   best = game.best;
-  winSummary.textContent = `Уложились за ${formatSeconds(elapsed)}.`;
+  const final = levelIndex === LEVELS.length - 1;
+  winEyebrow.textContent = final ? 'Кампания пройдена' : `Район ${levelIndex + 1} из ${LEVELS.length} пройден`;
+  winTitle.textContent = final ? 'Три района позади' : 'Письма доставлены';
+  winSummary.textContent = final
+    ? `Последнее письмо доставлено за ${formatSeconds(elapsed)}. Все три района остались позади.`
+    : `Район «${game.level.title}» пройден за ${formatSeconds(elapsed)}.`;
   winTime.textContent = formatSeconds(elapsed);
   winBest.textContent = formatSeconds(best ?? elapsed);
   winRank.textContent = rank ? rank.code : 'B';
   winRankTitle.textContent = rank ? rank.title : 'Успел до восхода';
   winRecord.hidden = !game.newBest;
+  btnWinNext.hidden = final;
+  btnWinNext.classList.toggle('btn--primary', !final);
+  btnWinNext.classList.toggle('btn--outline', final);
+  btnWinAgain.classList.toggle('btn--primary', final);
+  btnWinAgain.classList.toggle('btn--outline', !final);
+  if (final) {
+    btnWinNext.textContent = 'Дальше';
+    btnWinAgain.textContent = 'Сыграть ещё раз';
+    winHint.textContent = 'Enter или Space: сыграть ещё раз.';
+  } else {
+    btnWinNext.textContent = `Дальше: ${LEVELS[levelIndex + 1].title}`;
+    btnWinAgain.textContent = 'Повторить район';
+    winHint.textContent = 'Enter или Space: следующий район.';
+  }
   resetTransient();
+  // Сначала показываем живой жест 67 на канвасе, карточка итога откроется после него.
+  celebrating = true;
+  celebrationLeft = renderer.reducedMotion ? 1.2 : 2.8;
   setMode('won');
+  syncLevelUi();
+}
+
+function finishCelebration(): void {
+  if (!celebrating) return;
+  celebrating = false;
+  celebrationLeft = 0;
+  if (mode === 'won') setMode('won');
 }
 
 function onLose(): void {
@@ -428,6 +569,15 @@ function handleEvents(events: GameEvent[]): void {
         break;
       case 'splash':
         sfx.play('splash');
+        break;
+      case 'theft':
+        sfx.play('theft');
+        break;
+      case 'recover':
+        sfx.play('recover');
+        break;
+      case 'bump':
+        sfx.play('bump');
         break;
       case 'win':
         sfx.play('win');
@@ -464,10 +614,29 @@ function syncHud(force = false): void {
 
 function syncToast(): void {
   const show = mode === 'playing' && game.hintTimer > 0;
-  if (show === toastVisible) return;
+  let text = '';
+  if (show) {
+    switch (game.hintKind) {
+      case 'locked':
+        text = `В ящике ещё не все письма. Соберите ${game.level.letters.length}.`;
+        break;
+      case 'theft':
+        text = 'Ворчун утащил письмо! Догоните его и коснитесь.';
+        break;
+      case 'recover':
+        text = 'Письмо отбито!';
+        break;
+      case 'bump':
+        text = 'Ворчун не любит почтальонов. Перепрыгните его!';
+        break;
+      default:
+        text = '';
+    }
+  }
+  if (show === toastVisible && toast.textContent === text) return;
   toastVisible = show;
   if (show) {
-    toast.textContent = 'В ящике ещё не все письма. Соберите три.';
+    toast.textContent = text;
     toast.classList.add('is-visible');
   } else {
     toast.classList.remove('is-visible');
@@ -529,6 +698,11 @@ function tick(now: number): void {
   if (!Number.isFinite(dt) || dt < 0) dt = 0;
   if (dt > 0.05) dt = 0.05;
 
+  if (mode === 'won' && celebrating) {
+    celebrationLeft -= dt;
+    if (celebrationLeft <= 0) finishCelebration();
+  }
+
   if (mode === 'playing') {
     acc += dt;
     let pressed = jumpQueued || touchJumpQueued;
@@ -571,7 +745,17 @@ const hookAllowed = Boolean(import.meta.env.DEV) || new URLSearchParams(location
 if (hookAllowed) {
   window.__PISMO__ = {
     getState() {
-      return { ...game.snapshot(), state: mode, best, muted };
+      return {
+        ...game.snapshot(),
+        state: mode,
+        best,
+        muted,
+        levelIndex,
+        levelId: game.level.id,
+        levelTitle: game.level.title,
+        celebrating,
+        celebrationLeft,
+      };
     },
     teleport(x: number, y: number) {
       game.teleport(x, y);
@@ -579,7 +763,9 @@ if (hookAllowed) {
     setTimeLeft(seconds: number) {
       game.setTimeLeft(seconds);
     },
-    level: LEVEL,
+    get level() {
+      return game.level;
+    },
     start() {
       startGame();
     },
@@ -594,6 +780,18 @@ if (hookAllowed) {
     },
     resume() {
       resumeGame();
+    },
+    startLevel(index: number) {
+      startLevel(index);
+    },
+    selectLevel(index: number) {
+      startLevel(index);
+    },
+    nextLevel() {
+      if (levelIndex < LEVELS.length - 1) startLevel(levelIndex + 1);
+    },
+    skipCelebration() {
+      finishCelebration();
     },
   };
 }

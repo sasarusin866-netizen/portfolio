@@ -14,7 +14,7 @@ export interface Solid extends Rect {
 }
 
 export interface OneWay extends Rect {
-  kind: 'awning' | 'scaffold' | 'stone';
+  kind: 'awning' | 'scaffold' | 'stone' | 'roof' | 'plank' | 'laundry';
 }
 
 export interface WaterZone extends Rect {}
@@ -33,7 +33,39 @@ export interface CheckpointDef {
   y: number;
 }
 
+export type LevelTheme = 'street' | 'rooftops' | 'square';
+export type HintKind = 'locked' | 'theft' | 'recover' | 'bump';
+
+/** Зелёный ворчун ходит по отрезку [minX, maxX] на фиксированной высоте. */
+export interface EnemyDef {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minX: number;
+  maxX: number;
+  speed: number;
+  dir: 1 | -1;
+}
+
+export interface EnemyView {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dir: 1 | -1;
+  /** Индекс украденного письма или null. */
+  carrying: number | null;
+  stunned: boolean;
+}
+
 export interface LevelDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  theme: LevelTheme;
   width: number;
   height: number;
   timeLimit: number;
@@ -49,6 +81,7 @@ export interface LevelDef {
   checkpoints: CheckpointDef[];
   goal: Rect;
   mailbox: { x: number; baseY: number; w: number; h: number };
+  enemies?: EnemyDef[];
 }
 
 export interface InputFrame {
@@ -75,6 +108,9 @@ export type GameEvent =
   | { type: 'splash'; x: number; y: number }
   | { type: 'respawn' }
   | { type: 'locked' }
+  | { type: 'theft'; index: number; enemy: number; x: number; y: number }
+  | { type: 'recover'; index: number; enemy: number; x: number; y: number }
+  | { type: 'bump'; enemy: number; x: number; y: number }
   | { type: 'win'; time: number; rank: RankInfo; newBest: boolean }
   | { type: 'lose' };
 
@@ -100,5 +136,9 @@ export interface Snapshot {
   rank: RankCode | null;
   cheerTimer: number;
   hintTimer: number;
+  hintKind: HintKind | null;
+  /** Короткая неуязвимость после встречи с ворчуном. */
+  guardTimer: number;
+  enemies: EnemyView[];
   steps: number;
 }
