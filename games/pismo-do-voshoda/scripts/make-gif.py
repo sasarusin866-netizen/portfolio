@@ -1,6 +1,6 @@
-# Собирает artifacts/gameplay.gif из реальных кадров, снятых scripts/qa-bot.mjs --gif.
-# Запуск: python scripts/make-gif.py (нужен Pillow; запускать после pnpm test:e2e,
-# потому что меню и экран победы берутся из финальных скриншотов artifacts/).
+# Собирает artifacts/gameplay.gif из реальных кадров кампании, снятых qa-bot.mjs --gif.
+# Запуск: python scripts/make-gif.py (нужен Pillow; запускать после pnpm test:e2e
+# и pnpm exec node scripts/qa-bot.mjs --gif: меню и финальный экран берутся из artifacts/).
 from pathlib import Path
 from PIL import Image
 
@@ -9,6 +9,7 @@ ART = ROOT / "artifacts"
 FRAMES = ART / "_gif-frames"
 SIZE = (640, 360)
 COLORS = 128
+FRAME_MS = 130
 
 
 def fit(path: Path) -> Image.Image:
@@ -31,7 +32,8 @@ def main() -> None:
     quantize = lambda im: im.quantize(palette=palette, dither=Image.Dither.NONE)
 
     frames = [quantize(menu)] + [quantize(fit(f)) for f in files] + [quantize(win)]
-    durations = [1500] + [105] * len(files) + [2200]
+    # Кадры бот снимает примерно каждые 130 мс; меню и финальный экран держим дольше.
+    durations = [1500] + [FRAME_MS] * len(files) + [2600]
 
     out = ART / "gameplay.gif"
     frames[0].save(
