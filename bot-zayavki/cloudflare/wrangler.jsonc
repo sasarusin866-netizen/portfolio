@@ -1,0 +1,19 @@
+{
+  "name": "zayavki-tihiy-klyuch",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-21",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "TIMEZONE": "Asia/Novosibirsk",
+    "WORKSHOP": "Мастерская «Тихий ключ»"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zayavki-tihiy-klyuch",
+      "database_id": "aa3e78a5-5a5a-4ee5-9cf4-5e3ee5aad4ba",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

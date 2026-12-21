@@ -19,6 +19,7 @@ test-results/
 .env
 .env.*
 !.env.example
+.deploy/
 *.db
 *.sqlite
 *.sqlite3
