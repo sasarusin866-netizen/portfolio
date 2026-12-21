@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1B2421" />
+    <title>Условия использования · Письмо до восхода</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <style>
+      :root {
+        --ink: #1f2723;
+        --paper: #f2eadb;
+        --paper-dim: #e6dbc6;
+        --brick: #b5482e;
+        --ochre: #c48b2c;
+        --ochre-pale: #f3d592;
+        --muted: #5b645c;
+        --chrome: #1b2421;
+      }
+      * { box-sizing: border-box; }
+      html { background: var(--chrome); }
+      body {
+        margin: 0;
+        padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        background: var(--chrome);
+        color: var(--paper);
+        font-family: 'PT Sans', 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+        -webkit-text-size-adjust: 100%;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: clamp(18px, 4vw, 36px);
+        border: 2px solid var(--ink);
+        border-top: 6px solid var(--brick);
+        border-radius: 2px;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      .eyebrow {
+        margin: 0 0 6px;
+        font-family: 'PT Mono', Consolas, monospace;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #7a5a2b;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-family: 'PT Serif', Georgia, serif;
+        font-size: clamp(28px, 6vw, 42px);
+        line-height: 1.05;
+      }
+      h2 {
+        margin: 26px 0 6px;
+        font-family: 'PT Serif', Georgia, serif;
+        font-size: clamp(19px, 2.6vw, 23px);
+        line-height: 1.2;
+      }
+      p { margin: 0 0 10px; }
+      ul { margin: 0 0 10px; padding-left: 22px; }
+      li { margin-bottom: 4px; }
+      .lead { font-size: 17px; color: #33403a; }
+      .small { font-size: 13.5px; color: var(--muted); }
+      .back {
+        display: inline-block;
+        margin-top: 18px;
+        padding: 11px 18px;
+        border: 1px solid var(--brick);
+        border-radius: 2px;
+        background: var(--brick);
+        color: #f7efe0;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .back:hover { background: #983b25; }
+      :focus-visible { outline: 2px solid var(--ochre); outline-offset: 2px; }
+      a { color: #7d3320; }
+      code {
+        padding: 1px 4px;
+        background: var(--paper-dim);
+        font-family: 'PT Mono', Consolas, monospace;
+        font-size: 0.9em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Письмо до восхода · документы</p>
+      <h1>Условия использования</h1>
+      <p class="lead">
+        «Письмо до восхода»: маленькая браузерная игра-демо для портфолио. Она бесплатна, без рекламы,
+        покупок и регистрации.
+      </p>
+
+      <h2>Как пользоваться</h2>
+      <p>
+        Играйте в своё удовольствие и в том числе показывайте друзьям. Исходный код распространяется по
+        лицензии MIT: его можно изучать, менять и использовать в других проектах при сохранении уведомления
+        об авторстве. Сами файлы игры предоставляются «как есть», без гарантий: возможны ошибки и
+        неподходящее поведение на отдельных устройствах.
+      </p>
+
+      <h2>Чего здесь нет</h2>
+      <ul>
+        <li>Нет ставок, призов реальной стоимости и внутриигровых покупок.</li>
+        <li>Нет рекламы, аналитики, трекеров и сторонних скриптов.</li>
+        <li>Нет сервера и общей таблицы рекордов: всё работает в вашем браузере.</li>
+        <li>Нет пользовательского контента, чатов и обратной связи внутри игры.</li>
+      </ul>
+
+      <h2>Шрифты и графика</h2>
+      <p>
+        Графика и звук созданы автором игры. Шрифты PT Serif, PT Sans и PT Mono используются по
+        лицензии SIL Open Font License 1.1, тексты лицензий лежат рядом со шрифтами и перечислены в
+        файле CREDITS.md в исходниках.
+      </p>
+
+      <h2>Изменения</h2>
+      <p>
+        Это демо-версия, поэтому условия могут меняться вместе с игрой. Актуальная редакция всегда
+        находится на этой странице. Если вы заметили ошибку, опишите её автору в том канале, где нашли игру.
+      </p>
+      <p class="small">Редакция от 1 сентября 2026 года. См. также <a href="./privacy.html">политику конфиденциальности</a>.</p>
+
+      <a class="back" href="./index.html">Вернуться к игре</a>
+    </main>
+  </body>
+</html>

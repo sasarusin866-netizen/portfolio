@@ -1,0 +1,821 @@
+/* «Письмо до восхода»: тёплые чернила, кирпич, охра, хвоя, пыльно-синий.
+   Плоские заливки, без градиентов и теней, радиусы не больше 3px. */
+
+:root {
+  --ink: #1f2723;
+  --ink-deep: #161d1a;
+  --paper: #f2eadb;
+  --paper-dim: #e6dbc6;
+  --paper-line: #b6a78d;
+  --brick: #b5482e;
+  --brick-deep: #983b25;
+  --ochre: #c48b2c;
+  --ochre-light: #e3b055;
+  --ochre-pale: #f3d592;
+  --pine: #2e5b4e;
+  --dust: #9aa69c;
+  --muted: #5b645c;
+  --chrome: #1b2421;
+  --chrome-soft: #26322d;
+  --serif: 'PT Serif', Georgia, serif;
+  --sans: 'PT Sans', 'Segoe UI', sans-serif;
+  --mono: 'PT Mono', Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--chrome);
+}
+
+body {
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ochre-light);
+  outline-offset: 2px;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ */
+/* Верхняя панель: название и HUD                                      */
+/* ------------------------------------------------------------------ */
+
+.topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+
+.brand {
+  min-width: 0;
+}
+
+.brand__eyebrow {
+  margin: 0 0 2px;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ochre-light);
+}
+
+.brand__title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(20px, 1.8vw, 27px);
+  line-height: 1.05;
+  letter-spacing: 0.005em;
+  color: var(--paper);
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.hud__item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hud__label {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dust);
+}
+
+.hud__value {
+  font-family: var(--mono);
+  font-size: 19px;
+  line-height: 1.15;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#hud-time {
+  min-width: 4ch;
+}
+
+.hud__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Кнопки                                                              */
+/* ------------------------------------------------------------------ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(242, 234, 219, 0.4);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--paper);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.btn--primary {
+  min-height: 46px;
+  padding: 0 20px;
+  border-color: var(--brick);
+  background: var(--brick);
+  color: #f7efe0;
+  font-size: 16px;
+  letter-spacing: 0.005em;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--brick-deep);
+  border-color: var(--brick-deep);
+  color: #f7efe0;
+}
+
+.btn--outline {
+  min-height: 46px;
+  padding: 0 16px;
+  border-color: var(--ink);
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.btn--outline:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.btn:focus-visible {
+  outline-color: var(--ink);
+}
+
+.topbar .btn:focus-visible,
+.btn--primary:focus-visible {
+  outline-color: var(--ochre-light);
+}
+
+/* ------------------------------------------------------------------ */
+/* Сцена, кадр 16:9, экраны                                            */
+/* ------------------------------------------------------------------ */
+
+.play {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  container-type: size;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  container-type: size;
+}
+
+.frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: #2f4257;
+  outline: 1px solid #3f5148;
+  outline-offset: 0;
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screens {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: clamp(6px, 1.6cqmin, 16px);
+  overflow: auto;
+  pointer-events: auto;
+  background: rgba(16, 23, 20, 0.62);
+}
+
+.panel {
+  margin: auto;
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(7px, 1.25cqmin, 13px);
+  padding: clamp(14px, 3.1cqmin, 30px);
+  border: 2px solid var(--ink);
+  border-top: 6px solid var(--brick);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.panel--win {
+  border-top-color: var(--ochre);
+}
+
+.panel--lose {
+  border-top-color: var(--ink);
+}
+
+.panel--loading {
+  max-width: 420px;
+}
+
+.panel__eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: clamp(9.5px, 1.35cqmin, 12px);
+  line-height: 1.3;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #7a5a2b;
+}
+
+.panel h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(26px, 5.4cqmin, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.panel .lead {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(14px, 1.9cqmin, 19px);
+  line-height: 1.4;
+  color: #26302b;
+  max-width: 36em;
+}
+
+.panel .fine {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(12px, 1.5cqmin, 15px);
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.panel__actions .btn--primary {
+  flex: 1 1 200px;
+  min-height: 48px;
+  font-size: clamp(16px, 1.9cqmin, 18px);
+}
+
+.panel__actions .btn--outline {
+  flex: 0 1 auto;
+}
+
+.panel__hint {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: clamp(10px, 1.25cqmin, 12px);
+  line-height: 1.45;
+  color: #6a6f63;
+}
+
+/* ------------------------------------------------------------------ */
+/* Загрузка                                                            */
+/* ------------------------------------------------------------------ */
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 4px 0;
+}
+
+.skeleton__bar {
+  display: block;
+  height: 14px;
+  border-radius: 1px;
+  background: #cfc2a8;
+  animation: skeleton-pulse 1.1s steps(2, end) infinite;
+}
+
+.skeleton__bar--title {
+  width: 68%;
+  height: clamp(26px, 4.4cqmin, 42px);
+  background: #c7b89c;
+}
+
+.skeleton__bar--line {
+  width: 100%;
+}
+
+.skeleton__bar--short {
+  width: 62%;
+}
+
+.skeleton__bar--button {
+  width: 46%;
+  height: 44px;
+  margin-top: 4px;
+  background: #b9a583;
+}
+
+.loading__status {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: clamp(10.5px, 1.35cqmin, 12.5px);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Итоги смены                                                         */
+/* ------------------------------------------------------------------ */
+
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 6px;
+  margin: 0;
+}
+
+.stat {
+  min-width: 0;
+  padding: clamp(6px, 1.1cqmin, 11px) clamp(7px, 1.2cqmin, 12px);
+  border: 1px solid var(--paper-line);
+  border-radius: 2px;
+  background: var(--paper-dim);
+}
+
+.stat dt {
+  margin: 0 0 2px;
+  font-family: var(--mono);
+  font-size: clamp(9px, 1.2cqmin, 11px);
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #5e6a60;
+}
+
+.stat dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: clamp(16px, 2.5cqmin, 25px);
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stat--rank {
+  border-color: var(--ochre);
+  background: var(--ochre-pale);
+}
+
+.stat--rank dd {
+  font-size: clamp(22px, 3.4cqmin, 34px);
+  font-weight: 700;
+  color: var(--brick-deep);
+  line-height: 1;
+}
+
+.stat__note {
+  margin: 2px 0 0;
+  font-family: var(--sans);
+  font-size: clamp(10.5px, 1.35cqmin, 13px);
+  line-height: 1.2;
+  color: #4a3f2a;
+}
+
+.record {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid var(--brick);
+  border-radius: 2px;
+  background: var(--brick);
+  color: #f7efe0;
+  font-family: var(--mono);
+  font-size: clamp(10px, 1.4cqmin, 12px);
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/* Тост внутри кадра                                                   */
+/* ------------------------------------------------------------------ */
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: clamp(7px, 2%, 16px);
+  z-index: 2;
+  max-width: 92%;
+  margin: 0;
+  padding: 5px 11px;
+  transform: translateX(-50%);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: clamp(11px, 1.3vw, 15px);
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ------------------------------------------------------------------ */
+/* Сенсорные кнопки                                                    */
+/* ------------------------------------------------------------------ */
+
+.touch {
+  display: none;
+}
+
+body.is-touch .touch {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+  padding-top: 1px;
+}
+
+.touch__move {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tbtn {
+  flex: 1 1 0;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 0 8px;
+  border: 1px solid rgba(242, 234, 219, 0.45);
+  border-radius: 3px;
+  background: var(--chrome-soft);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tbtn--jump {
+  flex: 0 0 34%;
+  border-color: var(--ochre);
+  background: var(--ochre);
+  color: var(--ink);
+}
+
+.tbtn.is-down {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.tbtn--jump.is-down {
+  border-color: var(--ochre-light);
+  background: var(--ochre-light);
+  color: var(--ink);
+}
+
+.tbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ */
+/* Подвал                                                              */
+/* ------------------------------------------------------------------ */
+
+.foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 18px;
+  flex-wrap: wrap;
+  min-height: 18px;
+  color: #a9b1a8;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.foot__meta {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  color: var(--dust);
+}
+
+.foot a {
+  color: var(--ochre-pale);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.foot a:hover {
+  color: var(--paper);
+}
+
+.foot__hint {
+  margin: 0;
+  color: #8e9a90;
+}
+
+/* ------------------------------------------------------------------ */
+/* Сенсорная раскладка и узкие экраны                                  */
+/* ------------------------------------------------------------------ */
+
+body.is-touch .play {
+  justify-content: center;
+  gap: 8px;
+}
+
+/* На сенсорном экране кадр занимает свою природную высоту 16:9,
+   а кнопки управления стоят сразу под ним. */
+body.is-touch .stage {
+  flex: 0 0 auto;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+body.is-touch .topbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+body.is-touch .brand {
+  flex: 0 0 auto;
+}
+
+body.is-touch .hud {
+  order: 3;
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.is-touch .hud__item {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 7px;
+}
+
+body.is-touch .hud__value {
+  font-size: 17px;
+}
+
+body.is-touch .btn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+body.is-touch .foot__hint {
+  display: none;
+}
+
+body.is-touch .foot {
+  justify-content: center;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .foot__hint {
+    display: none;
+  }
+  .foot {
+    justify-content: center;
+  }
+}
+
+/* Узкое окно без сенсора: та же двухрядная шапка, что и на телефоне. */
+@media (max-width: 640px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .brand {
+    flex: 0 0 auto;
+  }
+  .hud {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hud__item {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 7px;
+  }
+  .hud__value {
+    font-size: 17px;
+  }
+  .hud .btn {
+    min-height: 40px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 640px) and (pointer: coarse) {
+  .hud .btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #app {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+    gap: 4px;
+  }
+  .brand__eyebrow {
+    font-size: 9px;
+  }
+  .brand__title {
+    font-size: 21px;
+  }
+  .foot__meta {
+    font-size: 9.5px;
+  }
+}
+
+@media (max-height: 560px) and (pointer: fine) {
+  .brand__eyebrow {
+    display: none;
+  }
+  #app {
+    gap: 3px;
+  }
+}
+
+/* Короткие экраны с сенсором (альбомная ориентация): экономим высоту. */
+@media (max-height: 520px) and (pointer: coarse) {
+  body.is-touch .brand__eyebrow {
+    display: none;
+  }
+  body.is-touch .brand__title {
+    font-size: 18px;
+  }
+  body.is-touch .tbtn {
+    min-height: 46px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Меньше движения                                                     */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

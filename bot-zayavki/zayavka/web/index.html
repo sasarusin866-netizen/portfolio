@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F2EADB">
+  <title>Заявки · Telegram-бот для записи клиентов</title>
+  <meta name="description" content="Учебный Telegram-бот записи в мастерскую: выбор услуги, свободного окна, подтверждение заявки мастером. Живая веб-песочница без токена.">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#demo">Перейти к демонстрации</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="/" aria-label="Заявки, на главную">Заявки <span class="brand-index">01</span></a>
+      <nav class="nav" aria-label="Разделы страницы">
+        <a href="#how">Как работает</a>
+        <a href="#inside">Что внутри</a>
+        <a href="#demo">Демо</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <p class="eyebrow">Telegram-бот · Учебный проект</p>
+        <h1>Запись клиентов<br>без переписки о времени</h1>
+        <div class="hero-grid">
+          <p class="lead">Клиент выбирает услугу, свободный день и время в чате. Мастер получает заявку в Telegram, подтверждает её одной кнопкой, а бот сам сообщает клиенту.</p>
+          <div class="hero-aside">
+            <p class="aside-label">Условия песочницы</p>
+            <p>Мастерская «Тихий ключ» придумана для примера: три услуги, шесть рабочих дней, перерыв с 13:00 до 14:00. Бизнес вымышленный, сценарий и проверки настоящие.</p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#demo">Пройти сценарий записи</a>
+          <span class="hero-note">Без токена и регистрации. Песочница работает в этом окне.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Путь клиента</p>
+          <h2 id="how-title">Как устроена запись</h2>
+          <p class="section-lead">Четыре шага без звонка и ручной сверки календаря. После каждого выбора бот предлагает только те окна, куда помещается услуга и которые ещё не заняты.</p>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-num" aria-hidden="true">01</span>
+            <div>
+              <h3>Услуга и день</h3>
+              <p>Клиент нажимает на нужную услугу. Бот показывает ближайшие рабочие дни, в которых есть свободное окно под её длительность.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">02</span>
+            <div>
+              <h3>Время и контакты</h3>
+              <p>После выбора времени бот просит имя и телефон. Перед сохранением клиент видит черновик заявки и может вернуться к выбору времени.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">03</span>
+            <div>
+              <h3>Мастер подтверждает</h3>
+              <p>Новая заявка приходит мастеру с кнопками «Подтвердить» и «Отменить». Занятое окно нельзя выбрать повторно: это проверяет хранилище при каждой записи.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step-num" aria-hidden="true">04</span>
+            <div>
+              <h3>Клиент получает ответ</h3>
+              <p>После действия мастера бот отправляет клиенту сообщение. В «Моих записях» клиент может отменить свою заявку, а командой /forget удаляет свои данные.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section section-inside" id="inside" aria-labelledby="inside-title">
+      <div class="wrap inside-grid">
+        <div>
+          <p class="eyebrow">Устройство</p>
+          <h2 id="inside-title">Одно ядро, два входа</h2>
+          <p>Правила диалога не знают про Telegram. Ядро принимает текст или нажатие кнопки и возвращает сообщения и уведомления. Telegram-адаптер отправляет их в чат, а веб-песочница показывает в браузере. Сценарий записи, проверка свободных окон и журнал у них общие.</p>
+          <p>В демо каждая вкладка получает свой набор заявок в памяти процесса. В Telegram-боте заявки лежат в SQLite на вашем сервере. Бот хранит имя, телефон, услугу, время и статус: этого достаточно, чтобы мастер перезвонил и не потерял запись.</p>
+          <p class="aside-note">Чтобы запустить Telegram-версию, нужны токен от @BotFather и числовой ID мастера. Без токена открывается эта песочница: она не требует регистрации и не выходит в сеть.</p>
+        </div>
+        <div>
+          <h3 class="spec-title">Состав проекта</h3>
+          <dl class="spec">
+            <div class="spec-row"><dt>Ядро и сценарий</dt><dd>Python 3.13</dd></div>
+            <div class="spec-row"><dt>Telegram</dt><dd>python-telegram-bot 21.7</dd></div>
+            <div class="spec-row"><dt>Хранилище</dt><dd>SQLite, для демо: память</dd></div>
+            <div class="spec-row"><dt>Веб-песочница</dt><dd>FastAPI, ванильный JS</dd></div>
+            <div class="spec-row"><dt>Проверки</dt><dd>pytest, Playwright</dd></div>
+          </dl>
+          <p class="spec-foot">Тексты и вёрстка без внешних библиотек. Шрифты PT Sans, PT Serif и PT Mono лежат рядом с демо.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-demo" id="demo" aria-labelledby="demo-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Живая песочница</p>
+          <h2 id="demo-title">Попробуйте записаться</h2>
+          <p class="section-lead">Слева клиент переписывается с ботом, справа мастер видит заявки и управляет ими. Подтвердите заявку в журнале: бот пришлёт клиенту уведомление в чат.</p>
+        </div>
+
+        <div class="demo-grid">
+          <article class="panel chat-panel" aria-labelledby="chat-title">
+            <header class="chat-head">
+              <div class="monogram" aria-hidden="true">ТК</div>
+              <div class="chat-who">
+                <h3 id="chat-title">Мастерская «Тихий ключ»</h3>
+                <p class="chat-status" id="chat-status"><span class="status-mark" aria-hidden="true"></span><span id="chat-status-text">Подключаемся…</span></p>
+              </div>
+              <button class="text-button" id="new-dialog" type="button">Новый диалог</button>
+            </header>
+
+            <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Диалог с ботом" tabindex="0">
+              <div class="skeleton bubble-left" aria-hidden="true"></div>
+              <div class="skeleton bubble-left bubble-short" aria-hidden="true"></div>
+              <div class="skeleton bubble-left bubble-mid" aria-hidden="true"></div>
+              <p class="loading-note">Открываем диалог. Сейчас появится приветствие.</p>
+            </div>
+
+            <div class="error-box" id="chat-error" role="alert" hidden>
+              <p id="chat-error-text">Не удалось связаться с сервером.</p>
+              <button class="button button-secondary button-small" id="chat-retry" type="button">Повторить</button>
+            </div>
+
+            <form class="composer" id="chat-form" autocomplete="off">
+              <label class="sr-only" for="chat-input">Сообщение боту</label>
+              <input class="composer-input" id="chat-input" name="message" type="text" maxlength="1000" placeholder="Напишите сообщение…" autocomplete="off" inputmode="text" disabled>
+              <button class="button button-primary composer-send" id="chat-send" type="submit" disabled>Отправить</button>
+            </form>
+            <p class="composer-hint">Имя и телефон бот попросит обычным сообщением. Кнопки выбора времени находятся в чате.</p>
+          </article>
+
+          <aside class="panel journal-panel" aria-labelledby="journal-title">
+            <header class="journal-head">
+              <div>
+                <p class="eyebrow">Сторона мастера</p>
+                <h3 id="journal-title">Журнал заявок</h3>
+              </div>
+              <button class="text-button" id="refresh-journal" type="button" disabled>Обновить</button>
+            </header>
+            <p class="journal-counts" id="journal-counts" aria-live="polite">Загрузка журнала…</p>
+            <div class="journal-list" id="journal-list">
+              <div class="skeleton journal-skeleton" aria-hidden="true"></div>
+              <div class="skeleton journal-skeleton" aria-hidden="true"></div>
+              <p class="loading-note">Проверяем, есть ли заявки.</p>
+            </div>
+            <div class="error-box journal-error" id="journal-error" role="alert" hidden>
+              <p id="journal-error-text">Не удалось обновить журнал.</p>
+              <button class="button button-secondary button-small" id="journal-retry" type="button">Повторить</button>
+            </div>
+            <p class="journal-note">Кнопки в журнале работают как inline-кнопки в Telegram. Подтверждение или отмена сразу приходит клиенту сообщением в чат.</p>
+          </aside>
+        </div>
+        <p class="demo-footnote">Демо не отправляет SMS, не принимает оплату и не подключается к Telegram. Данные этой вкладки исчезнут при перезапуске сервера.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <p>«Заявки» · учебный проект для портфолио</p>
+      <nav aria-label="Правовая информация">
+        <a href="/legal/offer">Условия использования</a>
+        <a href="/legal/privacy">Политика конфиденциальности</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

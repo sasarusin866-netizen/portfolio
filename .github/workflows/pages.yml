@@ -1,0 +1,61 @@
+name: Публикация игры на GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Получить репозиторий
+        uses: actions/checkout@v4
+
+      - name: Установить pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - name: Установить Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: games/pismo-do-voshoda/pnpm-lock.yaml
+
+      - name: Установить зависимости игры
+        working-directory: games/pismo-do-voshoda
+        run: pnpm install --frozen-lockfile
+
+      - name: Собрать игру
+        working-directory: games/pismo-do-voshoda
+        run: pnpm build
+
+      - name: Подготовить GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Загрузить игровую сборку
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: games/pismo-do-voshoda/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Опубликовать сборку
+        id: deployment
+        uses: actions/deploy-pages@v4

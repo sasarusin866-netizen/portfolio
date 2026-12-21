@@ -1,0 +1,12 @@
+{
+  "name": "polka-demo-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Сквозная проверка веб-демо «Полка» через Playwright",
+  "scripts": {
+    "test": "node parser.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

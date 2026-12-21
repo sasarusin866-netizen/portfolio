@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1B2421" />
+    <meta
+      name="description"
+      content="Письмо до восхода: маленький пиксельный платформер о почтальоне, который собирает три письма до рассвета. Один уровень, 90 секунд."
+    />
+    <title>Письмо до восхода</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <p class="brand__eyebrow">Утренний рейс</p>
+          <h1 class="brand__title">Письмо до восхода</h1>
+        </div>
+        <div class="hud" id="hud" aria-label="Ход смены">
+          <div class="hud__item">
+            <span class="hud__label">Время</span>
+            <span class="hud__value" id="hud-time">1:30</span>
+          </div>
+          <div class="hud__item">
+            <span class="hud__label">Письма</span>
+            <span class="hud__value" id="hud-letters">0 / 3</span>
+          </div>
+          <div class="hud__actions">
+            <button class="btn btn--ghost" id="btn-sound" type="button" aria-pressed="false">Звук: вкл</button>
+            <button class="btn btn--ghost" id="btn-pause" type="button" disabled>Пауза</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="play">
+        <div class="stage" id="stage">
+          <div class="frame" id="frame">
+            <canvas
+              id="game"
+              width="384"
+              height="216"
+              role="img"
+              aria-label="Улица тихого городка на рассвете: почтальон в фуражке идёт по кирпичной мостовой, впереди письма и красный почтовый ящик."
+            >
+              Ваш браузер не умеет Canvas. Попробуйте открыть игру в другом браузере.
+            </canvas>
+            <p class="toast" id="toast" role="status" aria-live="polite"></p>
+          </div>
+
+        </div>
+
+        <div class="touch" id="touch" aria-label="Сенсорное управление">
+          <div class="touch__move">
+            <button class="tbtn" id="btn-left" type="button" aria-label="Идти влево">Влево</button>
+            <button class="tbtn" id="btn-right" type="button" aria-label="Идти вправо">Вправо</button>
+          </div>
+          <button class="tbtn tbtn--jump" id="btn-jump" type="button" aria-label="Прыжок">Прыжок</button>
+        </div>
+
+          <div class="screens" id="screens">
+            <div class="overlay overlay--loading" id="screen-loading" data-screen="loading" role="status" aria-live="polite">
+              <div class="panel panel--loading">
+                <p class="panel__eyebrow">Утренний рейс</p>
+                <div class="skeleton" aria-hidden="true">
+                  <span class="skeleton__bar skeleton__bar--title"></span>
+                  <span class="skeleton__bar skeleton__bar--line"></span>
+                  <span class="skeleton__bar skeleton__bar--line skeleton__bar--short"></span>
+                  <span class="skeleton__bar skeleton__bar--button"></span>
+                </div>
+                <p class="loading__status">Зажигают фонари, раскладывают письма</p>
+              </div>
+            </div>
+
+            <section class="overlay" id="screen-menu" data-screen="menu" hidden aria-labelledby="menu-title">
+              <div class="panel panel--menu">
+                <p class="panel__eyebrow">Утренний рейс · один уровень</p>
+                <h2 id="menu-title">Письмо до восхода</h2>
+                <p class="lead">
+                  Соберите три письма и донесите их до красного ящика в конце улицы. На всю смену 90 секунд.
+                </p>
+                <p class="fine">Вода возвращает на последний флажок, а время не останавливается.</p>
+                <div class="panel__actions">
+                  <button class="btn btn--primary" id="btn-start" type="button" data-primary="menu">Начать смену</button>
+                </div>
+                <p class="panel__hint">Enter или Space начинают игру. A, D и стрелки, прыжок на Space, W или стрелке вверх.</p>
+              </div>
+            </section>
+
+            <section class="overlay" id="screen-pause" data-screen="paused" hidden aria-labelledby="pause-title">
+              <div class="panel">
+                <p class="panel__eyebrow">Пауза</p>
+                <h2 id="pause-title">Передохните</h2>
+                <p class="lead">Часы остановлены. Письма, флажки и время на месте.</p>
+                <p class="fine" id="pause-info">Собрано писем: 0 из 3. Осталось 1:30.</p>
+                <div class="panel__actions">
+                  <button class="btn btn--primary" id="btn-resume" type="button" data-primary="paused">Продолжить</button>
+                  <button class="btn btn--outline" id="btn-pause-restart" type="button" data-action="restart">Начать заново</button>
+                  <button class="btn btn--outline" id="btn-pause-menu" type="button" data-action="menu">В меню</button>
+                </div>
+                <p class="panel__hint">Escape или P продолжат игру. M переключает звук.</p>
+              </div>
+            </section>
+
+            <section class="overlay" id="screen-win" data-screen="won" hidden aria-labelledby="win-title">
+              <div class="panel panel--win">
+                <p class="panel__eyebrow">Смена закрыта</p>
+                <h2 id="win-title">Письма доставлены</h2>
+                <p class="lead" id="win-summary">Почта ушла до рассвета.</p>
+                <dl class="stats">
+                  <div class="stat">
+                    <dt>Время</dt>
+                    <dd id="win-time">0.0 с</dd>
+                  </div>
+                  <div class="stat stat--rank">
+                    <dt>Звание</dt>
+                    <dd id="win-rank">B</dd>
+                    <p class="stat__note" id="win-rank-title">Успел до восхода</p>
+                  </div>
+                  <div class="stat">
+                    <dt>Лучшее</dt>
+                    <dd id="win-best">0.0 с</dd>
+                  </div>
+                </dl>
+                <p class="record" id="win-record" hidden>Новый рекорд</p>
+                <div class="panel__actions">
+                  <button class="btn btn--primary" id="btn-win-again" type="button" data-primary="won">Ещё раз</button>
+                  <button class="btn btn--outline" id="btn-win-menu" type="button" data-action="menu">В меню</button>
+                </div>
+                <p class="panel__hint">Enter или Space: сыграть ещё раз.</p>
+              </div>
+            </section>
+
+            <section class="overlay" id="screen-lose" data-screen="lost" hidden aria-labelledby="lose-title">
+              <div class="panel panel--lose">
+                <p class="panel__eyebrow">Рассвет</p>
+                <h2 id="lose-title">Солнце взошло</h2>
+                <p class="lead">
+                  Смена не закрыта: письма не успели дойти до ящика. Попробуйте ещё раз, теперь дорога знакома.
+                </p>
+                <p class="fine" id="lose-summary">Собрано писем: 0 из 3.</p>
+                <div class="panel__actions">
+                  <button class="btn btn--primary" id="btn-lose-again" type="button" data-primary="lost">Попробовать снова</button>
+                  <button class="btn btn--outline" id="btn-lose-menu" type="button" data-action="menu">В меню</button>
+                </div>
+                <p class="panel__hint">Enter или Space: ещё одна попытка.</p>
+              </div>
+            </section>
+          </div>
+      </main>
+
+      <footer class="foot">
+        <p class="foot__meta">
+          <span>Демо · без аналитики</span>
+          <span aria-hidden="true"> · </span>
+          <a href="./offer.html">Условия</a>
+          <span aria-hidden="true"> · </span>
+          <a href="./privacy.html">Приватность</a>
+        </p>
+        <p class="foot__hint">A, D или стрелки: бег. Space, W или стрелка вверх: прыжок. P: пауза. M: звук.</p>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

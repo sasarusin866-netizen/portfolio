@@ -1,0 +1,12 @@
+{
+  "name": "zayavki-demo-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Сквозная проверка веб-песочницы «Заявки» через Playwright",
+  "scripts": {
+    "test": "node demo.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
