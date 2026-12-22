@@ -19,7 +19,16 @@ test-results/
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
 .deploy/
+.secrets/
+.wrangler/
+*.pem
+*.key
+*.token
+*secrets*.json
+*credentials*.json
 *.db
 *.sqlite
 *.sqlite3

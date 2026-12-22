@@ -29,7 +29,7 @@ def test_build_markup_keeps_rows_and_callback_data() -> None:
 def test_build_application_uses_engine_and_registers_handlers() -> None:
     engine = make_engine()
     settings = Settings(
-        bot_token="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
+        bot_token="TEST_TOKEN_NOT_A_SECRET",
         admin_ids=(90,),
         db_path=":memory:",
         timezone="Asia/Novosibirsk",
