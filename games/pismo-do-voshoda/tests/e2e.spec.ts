@@ -539,6 +539,102 @@ test('звук: mute переключается кнопкой, сохраняе
 });
 
 // ---------------------------------------------------------------------------
+// 7b. Музыка победы: настоящий AAC в Chrome, ровно один запуск и 15 секунд
+// ---------------------------------------------------------------------------
+
+test('музыка: начинается на победе, замирает без фокуса, звучит 15 секунд и сбрасывается', async ({ page }) => {
+  test.setTimeout(70_000);
+  const errors = watch(page);
+  const musicResponses: Array<{ url: string; status: number; contentType: string }> = [];
+  page.on('response', (response) => {
+    if (response.url().includes('victory-15s.m4a')) {
+      musicResponses.push({
+        url: response.url(),
+        status: response.status(),
+        contentType: response.headers()['content-type'] ?? '',
+      });
+    }
+  });
+  await gotoMenu(page);
+  await startWithEnter(page);
+  expect((await snap(page)).music).toEqual({ state: 'idle', elapsed: 0, seconds: 15, plays: 0 });
+
+  const level = await page.evaluate(() => window.__PISMO__!.level);
+  for (let i = 0; i < level.letters.length; i++) {
+    const letter = level.letters[i];
+    await page.evaluate(([x, y]) => window.__PISMO__!.teleport(x, y), [letter.x - 6, letter.y - 40] as [number, number]);
+    await expect.poll(async () => (await snap(page)).letters, { timeout: 5000 }).toBe(i + 1);
+  }
+  await page.evaluate(() => window.__PISMO__!.teleport(1082, 146));
+  await expect(page.locator('#screen-win')).toBeVisible({ timeout: 5000 });
+  await expect.poll(async () => (await snap(page)).music.state, { timeout: 5000 }).toBe('playing');
+  const first = (await snap(page)).music;
+  expect(first.plays).toBe(1);
+  expect(first.seconds).toBe(15);
+  expect(first.elapsed).toBeGreaterThanOrEqual(0);
+  expect(musicResponses).toHaveLength(1);
+  expect(musicResponses[0].status).toBe(200);
+  expect(musicResponses[0].contentType).toContain('audio/mp4');
+
+  await page.waitForTimeout(550);
+  const advanced = (await snap(page)).music;
+  expect(advanced.elapsed).toBeGreaterThan(first.elapsed + 0.35);
+  expect(advanced.elapsed).toBeLessThan(5);
+  expect(advanced.plays).toBe(1);
+
+  // В карточке победы потеря фокуса ставит WebAudio на удержание, а не сбрасывает запись.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.waitForTimeout(180);
+  const held = (await snap(page)).music;
+  expect(held.state).toBe('playing');
+  await page.waitForTimeout(500);
+  const heldLater = (await snap(page)).music;
+  expect(heldLater.elapsed).toBeCloseTo(held.elapsed, 2);
+  expect(heldLater.plays).toBe(1);
+
+  // Возврат фокуса и почти мгновенная потеря снова: незавершённый resume()
+  // не должен оставить музыку звучать в фоне.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('blur'));
+  });
+  await page.waitForTimeout(500);
+  const heldAfterBlink = (await snap(page)).music;
+  expect(heldAfterBlink.elapsed).toBeCloseTo(heldLater.elapsed, 2);
+  expect(heldAfterBlink.plays).toBe(1);
+
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(520);
+  const resumed = (await snap(page)).music;
+  expect(resumed.elapsed).toBeGreaterThan(heldAfterBlink.elapsed + 0.3);
+  expect(resumed.plays).toBe(1);
+
+  await page.locator('#btn-sound').click();
+  expect((await snap(page)).muted).toBe(true);
+  expect((await snap(page)).music.state).toBe('playing');
+  await page.locator('#btn-sound').click();
+  expect((await snap(page)).muted).toBe(false);
+
+  await expect.poll(async () => (await snap(page)).music.state, { timeout: 20_000 }).toBe('ended');
+  const ended = (await snap(page)).music;
+  expect(ended).toEqual({ state: 'ended', elapsed: 15, seconds: 15, plays: 1 });
+  await page.waitForTimeout(250);
+  expect((await snap(page)).music).toEqual(ended);
+
+  // Повторная смена — новый запуск с нуля; выход в меню и новая партия его отменяют.
+  await page.locator('#btn-win-again').click();
+  await expect.poll(async () => (await snap(page)).state).toBe('playing');
+  expect((await snap(page)).music).toEqual({ state: 'idle', elapsed: 0, seconds: 15, plays: 1 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screen-pause')).toBeVisible();
+  await page.locator('#btn-pause-menu').click();
+  await expect(page.locator('#screen-menu')).toBeVisible();
+  expect((await snap(page)).music.state).toBe('idle');
+  expect(musicResponses).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------
 // 8. Мобильный сценарий: касания, кнопки, оверлеи
 // ---------------------------------------------------------------------------
 

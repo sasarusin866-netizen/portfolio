@@ -1,5 +1,6 @@
 /**
- * Отрисовка «Письма до восхода». Всё рисуется кодом, без внешних картинок.
+ * Отрисовка «Письма до восхода». Миры, персонажи и эффекты рисуются кодом;
+ * единственные растровые ассеты — два маленьких декоративных плаката на стенах.
  * Слои неба, параллакса и улицы запекаются один раз в offscreen-canvas,
  * динамика (вода, письма, ящик, герой, частицы) рисуется каждый кадр.
  * Внутреннее разрешение 384x216, соседние пиксели не сглаживаются.
@@ -7,8 +8,45 @@
 import { LEVEL, VIEW } from './game/level';
 import type { PismoGame } from './game/game';
 import type { EnemyView, GameEvent, LevelDef, LevelTheme, OneWay } from './game/types';
+import { POSTER_FILES, POSTER_HEIGHT, POSTER_IDS, POSTER_WIDTH, SQUARE_LAMP_XS, postersFor } from './game/posters';
+import type { PosterId } from './game/posters';
 
 type Ctx = CanvasRenderingContext2D;
+
+// ---------------------------------------------------------------------------
+// Плакаты: грузятся до первого кадра, рисуются только в мировом слое.
+// ---------------------------------------------------------------------------
+
+const posterArt: Partial<Record<PosterId, HTMLImageElement>> = {};
+
+/** Загрузить оба готовых PNG (44x52). Ошибка загрузки не ломает игру. */
+export function loadPosterArt(baseUrl: string): Promise<boolean> {
+  if (typeof Image === 'undefined') return Promise.resolve(false);
+  const loads = POSTER_IDS.map((id) => new Promise<boolean>((resolve) => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      if (image.naturalWidth === POSTER_WIDTH && image.naturalHeight === POSTER_HEIGHT) {
+        posterArt[id] = image;
+        resolve(true);
+      } else {
+        resolve(false);
+      }
+    };
+    image.onerror = () => resolve(false);
+    image.src = `${baseUrl}${POSTER_FILES[id]}`;
+  }));
+  return Promise.all(loads).then((loaded) => loaded.every(Boolean));
+}
+
+function drawPosters(x: Ctx, level: LevelDef): void {
+  for (const mount of postersFor(level.id)) {
+    const image = posterArt[mount.posterId];
+    if (!image) continue;
+    // Один логический пиксель плаката = один пиксель мира, без сглаживания.
+    x.drawImage(image, mount.x, mount.y, mount.w, mount.h);
+  }
+}
 
 export const PALETTE = {
   ink: '#1F2723',
@@ -348,6 +386,30 @@ function door(
   R(x, dx - 2, baseY - 1, w + 4, 1, '#82705A');
 }
 
+/** Первая строка ската, которую пересекает вертикаль трубы. */
+function roofSurfaceY(eave: number, roofH: number, hx: number, hw: number, px: number): number {
+  for (let i = 0; i < roofH; i++) {
+    const inset = Math.round((1 - (i + 1) / roofH) * ((hw + 6) / 2));
+    const left = hx - 3 + inset;
+    if (px >= left && px < left + hw + 6 - inset * 2) return eave - roofH + i;
+  }
+  return eave;
+}
+
+/**
+ * Кирпичная труба на скате.  Низ доведён до фактической поверхности крыши,
+ * а не до условного «дна трубы»: поэтому она нигде не парит.
+ */
+function roofChimney(
+  x: Ctx, hx: number, hw: number, eave: number, roofH: number,
+  chx: number, topY: number, w: number, tone: string, light: string, cap: string,
+): void {
+  const bottom = roofSurfaceY(eave, roofH, hx, hw, chx + Math.floor(w / 2)) + 2;
+  R(x, chx, topY, w, Math.max(3, bottom - topY), tone);
+  R(x, chx, topY, 2, Math.max(3, bottom - topY), light);
+  R(x, chx - 2, topY - 2, w + 4, 3, cap);
+}
+
 function bunting(x: Ctx, ax: number, ay: number, bx: number, by: number, sag: number): void {
   const midY = (ay + by) / 2 + sag;
   const yAt = (px: number): number => {
@@ -412,30 +474,75 @@ function lamp(x: Ctx, cx: number, baseY: number): void {
 // Дальний и средний планы (параллакс).
 // ---------------------------------------------------------------------------
 
-function buildFar(): HTMLCanvasElement {
+interface FarPalette {
+  wall: string; wallDark: string; wallLight: string; roof: string; roofLight: string;
+  frame: string; dark: string; lit: string; back: string; tree: string; treeMid: string; treeTrunk: string;
+}
+
+const FAR_PALETTES: Record<LevelTheme, FarPalette> = {
+  street: {
+    wall: '#374B60', wallDark: '#2E4155', wallLight: '#40566B', roof: '#2A3D50', roofLight: '#3D5267',
+    frame: '#27394C', dark: '#6F8192', lit: '#C9A36C', back: '#26384B',
+    tree: '#273B4E', treeMid: '#374D60', treeTrunk: '#2A3D50',
+  },
+  rooftops: {
+    wall: '#4D405E', wallDark: '#393248', wallLight: '#68556F', roof: '#302B43', roofLight: '#60475E',
+    frame: '#2D2940', dark: '#766986', lit: '#E5B26D', back: '#342F48',
+    tree: '#2B3046', treeMid: '#42475F', treeTrunk: '#302D43',
+  },
+  square: {
+    wall: '#655474', wallDark: '#4C4562', wallLight: '#806985', roof: '#4B3854', roofLight: '#75516B',
+    frame: '#403A54', dark: '#8C7992', lit: '#F1C47D', back: '#49425D',
+    tree: '#3B435E', treeMid: '#53617B', treeTrunk: '#403D54',
+  },
+};
+
+interface MidPalette {
+  walls: readonly [string, string, string]; roofs: readonly [string, string, string];
+  back: string; frame: string; dark: string; lit: string; litHi: string; trim: string;
+  tree: string; treeMid: string; trunk: string;
+}
+
+const MID_PALETTES: Record<LevelTheme, MidPalette> = {
+  street: {
+    walls: ['#3F505D', '#46535C', '#4C4B4A'], roofs: ['#6A3E33', '#583D35', '#3F4C56'],
+    back: '#263640', frame: '#283138', dark: '#56646F', lit: '#D3A35C', litHi: '#EBC481', trim: '#2C3540',
+    tree: '#24433F', treeMid: '#31564D', trunk: '#3B2C21',
+  },
+  rooftops: {
+    walls: ['#3B344B', '#443951', '#4B3D54'], roofs: ['#683F53', '#593A50', '#4D425B'],
+    back: '#302D43', frame: '#29263A', dark: '#615D79', lit: '#E4AE6C', litHi: '#F3CB8D', trim: '#2B263C',
+    tree: '#293548', treeMid: '#3B4D5B', trunk: '#382D3B',
+  },
+  square: {
+    walls: ['#4B4661', '#565069', '#62556E'], roofs: ['#7C4A52', '#6B4253', '#5D4862'],
+    back: '#413D55', frame: '#383348', dark: '#716D89', lit: '#EBB76F', litHi: '#F8D596', trim: '#40364D',
+    tree: '#344657', treeMid: '#496478', trunk: '#413746',
+  },
+};
+
+function buildFar(theme: LevelTheme): HTMLCanvasElement {
   const W = 620;
   const { c, x } = makeLayer(W, VIEW.h);
   const rnd = mulberry32(7);
   const base = 174;
-  const wall = '#374B60';
-  const wallDark = '#2E4155';
-  const wallLight = '#40566B';
+  const p = FAR_PALETTES[theme];
 
   // Волнистая линия далёкого бора: ступеньки из плоских силуэтов.
   for (let px = -10; px < W + 10; px += 9) {
     const hgt = 38 + Math.round(14 * Math.sin(px * 0.021) + 8 * Math.sin(px * 0.07 + 1.3));
     for (let row = 0; row < hgt; row++) {
       const ww = Math.max(2, Math.round((row / hgt) * 18));
-      if ((px + row * 3) % 11 < 2) {
-        // зубчатая верхушка, чтобы силуэт читался как хвойный лес
-        R(x, px, base - hgt + row, ww - (row < 3 ? 4 : 0), 1, wallDark);
-      }
+      if ((px + row * 3) % 11 < 2) R(x, px, base - hgt + row, ww - (row < 3 ? 4 : 0), 1, p.wallDark);
     }
   }
   for (let px = -14; px < W + 20; px += 27) {
     const hgt = 30 + Math.round(rnd() * 28);
-    pine(x, px, base - 24, hgt, wallDark, wall, wallDark);
+    pine(x, px, base - 24, hgt, p.wallDark, p.wall, p.wallDark);
   }
+  // Однотонная лесная подложка закрывает просветы между домами: сквозь
+  // крыши не должно просвечивать небо или чужой силуэт.
+  R(x, 0, 136, W, VIEW.h - 136, p.back);
 
   // Дома: прямоугольные стены, ступенчатые крыши, редкие тёплые окна.
   let cx = -14;
@@ -444,66 +551,93 @@ function buildFar(): HTMLCanvasElement {
     const wallH = 16 + Math.floor(rnd() * 26);
     const roofH = 7 + Math.floor(rnd() * 10);
     const top = base - wallH;
-    R(x, cx, top, w, wallH, cx % 3 === 0 ? wall : wallDark);
-    R(x, cx + 1, top, Math.max(1, w - 2), 1, wallLight);
-    for (let i = 0; i < roofH; i++) {
-      const inset = Math.round((1 - (i + 1) / roofH) * ((w + 4) / 2));
-      R(x, cx - 2 + inset, top - roofH + i, w + 4 - inset * 2, 1, '#2A3D50');
-    }
+    R(x, cx, top, w, wallH, cx % 3 === 0 ? p.wall : p.wallDark);
+    R(x, cx + 1, top, Math.max(1, w - 2), 1, p.wallLight);
     if (rnd() < 0.45) {
       const chx = cx + 4 + Math.floor(rnd() * Math.max(1, w - 12));
-      R(x, chx, top - roofH - 6, 3, 8, '#2A3D50');
-      R(x, chx - 1, top - roofH - 7, 5, 1, '#3D5267');
+      // Труба опускается до линии стены, поэтому не парит над скатом.
+      R(x, chx, top - roofH - 6, 3, roofH + 6, p.roof);
+      R(x, chx - 1, top - roofH - 7, 5, 1, p.roofLight);
+    }
+    for (let i = 0; i < roofH; i++) {
+      const inset = Math.round((1 - (i + 1) / roofH) * ((w + 4) / 2));
+      R(x, cx - 2 + inset, top - roofH + i, w + 4 - inset * 2, 1, p.roof);
     }
     if (rnd() < 0.85) {
       const count = 1 + Math.floor(rnd() * 2);
       for (let k = 0; k < count; k++) {
         const wx = cx + 4 + Math.floor(rnd() * Math.max(1, w - 12));
         const wy = top + 5 + Math.floor(rnd() * Math.max(1, wallH - 14));
-        R(x, wx - 1, wy - 1, 4, 5, wallDark);
-        R(x, wx, wy, 2, 3, rnd() < 0.55 ? '#C9A36C' : '#6F8192');
+        R(x, wx - 1, wy - 1, 4, 5, p.frame);
+        R(x, wx, wy, 2, 3, rnd() < 0.55 ? p.lit : p.dark);
       }
     }
     cx += w + 2 + Math.floor(rnd() * 6);
   }
 
-  // Колокольня с часами: главный вертикальный акцент дальнего плана.
   const tx = 252;
-  R(x, tx, 102, 18, base - 102, wall);
-  R(x, tx, 102, 3, base - 102, wallLight);
-  R(x, tx + 15, 102, 3, base - 102, wallDark);
-  for (let i = 0; i < 30; i++) {
-    const ww = Math.max(2, 18 - Math.floor((i * 14) / 30));
-    R(x, tx + Math.floor((18 - ww) / 2), 102 - 30 + i, ww, 1, '#2A3D50');
-  }
-  R(x, tx + 8, 68, 2, 8, '#2A3D50');
-  R(x, tx + 5, 77, 8, 1, '#2A3D50');
-  R(x, tx + 3, 109, 12, 12, wallDark);
-  R(x, tx + 4, 110, 10, 10, '#C9A36C');
-  R(x, tx + 5, 111, 8, 8, '#E0BC7F');
-  R(x, tx + 9, 112, 2, 4, wallDark);
-  R(x, tx + 8, 114, 4, 2, wallDark);
-  R(x, tx + 5, 124, 3, 9, wallDark);
-  R(x, tx + 10, 124, 3, 9, wallDark);
-  // Маленькие окошки на башне.
-  for (let k = 0; k < 3; k++) {
-    R(x, tx + 7, 134 + k * 10, 4, 6, wallDark);
-    R(x, tx + 8, 135 + k * 10, 2, 4, k === 1 ? '#C9A36C' : '#4C6073');
+  if (theme === 'rooftops') {
+    // Для крыш — водонапорная башня на ножках, а не городская колокольня.
+    R(x, tx - 9, 142, 4, 32, p.roof);
+    R(x, tx + 23, 142, 4, 32, p.roof);
+    R(x, tx - 6, 151, 30, 2, p.roofLight);
+    R(x, tx - 2, 160, 22, 2, p.roof);
+    R(x, tx - 12, 112, 42, 31, p.wall);
+    R(x, tx - 10, 116, 38, 23, p.wallLight);
+    for (let bx = tx - 7; bx < tx + 27; bx += 8) R(x, bx, 116, 2, 23, p.wall);
+    R(x, tx - 12, 124, 42, 2, p.roof);
+    for (let i = 0; i < 11; i++) {
+      const inset = Math.floor((i * 18) / 11);
+      R(x, tx - 14 + inset, 112 - 11 + i, 46 - inset * 2, 1, i % 3 === 0 ? p.roofLight : p.roof);
+    }
+    R(x, tx + 7, 88, 4, 13, p.roof);
+    R(x, tx + 5, 86, 8, 3, p.roofLight);
+  } else {
+    // Колокольня с часами: акцент улицы и праздничной площади.
+    const clock = theme === 'square' ? '#F3D39A' : '#E0BC7F';
+    R(x, tx, 102, 18, base - 102, p.wall);
+    R(x, tx, 102, 3, base - 102, p.wallLight);
+    R(x, tx + 15, 102, 3, base - 102, p.wallDark);
+    for (let i = 0; i < 30; i++) {
+      // Шпиль расширяется книзу: вершина узкая, основание — по ширине башни.
+      const ww = Math.max(2, 2 + Math.floor((i * 16) / 29));
+      R(x, tx + Math.floor((18 - ww) / 2), 102 - 30 + i, ww, 1, p.roof);
+    }
+    R(x, tx + 8, 68, 2, 8, p.roof);
+    R(x, tx + 5, 77, 8, 1, p.roof);
+    R(x, tx + 3, 109, 12, 12, p.wallDark);
+    R(x, tx + 4, 110, 10, 10, p.lit);
+    R(x, tx + 5, 111, 8, 8, clock);
+    R(x, tx + 9, 112, 2, 4, p.wallDark);
+    R(x, tx + 8, 114, 4, 2, p.wallDark);
+    R(x, tx + 5, 124, 3, 9, p.wallDark);
+    R(x, tx + 10, 124, 3, 9, p.wallDark);
+    for (let k = 0; k < 3; k++) {
+      R(x, tx + 7, 134 + k * 10, 4, 6, p.wallDark);
+      R(x, tx + 8, 135 + k * 10, 2, 4, k === 1 ? p.lit : p.dark);
+    }
   }
 
-  // Периметр из хвойных деревьев.
+  // Периметр из хвойных деревьев поверх подложки и домов.
   for (let px = 24; px < W; px += 41) {
     const hgt = 28 + Math.floor(rnd() * 28);
-    pine(x, px + Math.floor(rnd() * 12), base, hgt, wallDark, null, wallDark);
+    pine(x, px + Math.floor(rnd() * 12), base, hgt, p.tree, p.treeMid, p.tree);
   }
   return c;
 }
 
-function buildMid(): HTMLCanvasElement {
-  const W = 750;
+/** Ширина среднего плана с запасом под максимальный параллакс темы. */
+function midLayerWidth(level: LevelDef): number {
+  return VIEW.w + Math.ceil(Math.max(0, level.width - VIEW.w) * 0.42) + 12;
+}
+
+function buildMid(theme: LevelTheme, W: number): HTMLCanvasElement {
   const { c, x } = makeLayer(W, VIEW.h);
   const rnd = mulberry32(19);
   const base = 178;
+  const p = MID_PALETTES[theme];
+  // Сплошная тень за домами: никаких просветов до неба и дальнего слоя.
+  R(x, 0, 124, W, VIEW.h - 124, p.back);
 
   // Дальний ряд среднего плана: сплошные крыши.
   let cx = -16;
@@ -512,40 +646,39 @@ function buildMid(): HTMLCanvasElement {
     const wallH = 26 + Math.floor(rnd() * 22);
     const roofH = 8 + Math.floor(rnd() * 7);
     const top = base - wallH;
-    const wall = ['#3F505D', '#46535C', '#4C4B4A'][Math.floor(rnd() * 3)];
-    const roof = ['#6A3E33', '#583D35', '#3F4C56'][Math.floor(rnd() * 3)];
+    const wall = p.walls[Math.floor(rnd() * 3)];
+    const roof = p.roofs[Math.floor(rnd() * 3)];
     R(x, cx, top, w, wallH + 14, wall);
+    if (rnd() < 0.35) {
+      const chx = cx + 5 + Math.floor(rnd() * Math.max(1, w - 12));
+      R(x, chx, top - roofH - 8, 4, roofH + 8, p.frame);
+      R(x, chx - 1, top - roofH - 9, 6, 2, p.dark);
+    }
     for (let i = 0; i < roofH; i++) {
       const inset = Math.round((1 - (i + 1) / roofH) * ((w + 6) / 2));
       R(x, cx - 3 + inset, top - roofH + i, w + 6 - inset * 2, 1, roof);
     }
-    R(x, cx, top, w, 1, '#2C3540');
+    R(x, cx, top, w, 1, p.trim);
     // Окна: тёплые и погасшие вперемешку.
     for (let wy = top + 7; wy < base - 16; wy += 15) {
       for (let wx = cx + 6; wx < cx + w - 9; wx += 14) {
         const lit = rnd() < 0.45;
-        R(x, wx - 1, wy - 1, 8, 10, '#283138');
-        R(x, wx, wy, 6, 8, lit ? '#D3A35C' : '#56646F');
-        if (lit) R(x, wx, wy, 6, 2, '#EBC481');
-        else R(x, wx + 1, wy + 1, 2, 2, '#6C7A85');
-        R(x, wx + 3, wy, 1, 8, '#283138');
-        R(x, wx, wy + 4, 6, 1, '#283138');
+        R(x, wx - 1, wy - 1, 8, 10, p.frame);
+        R(x, wx, wy, 6, 8, lit ? p.lit : p.dark);
+        if (lit) R(x, wx, wy, 6, 2, p.litHi);
+        else R(x, wx + 1, wy + 1, 2, 2, p.dark);
+        R(x, wx + 3, wy, 1, 8, p.frame);
+        R(x, wx, wy + 4, 6, 1, p.frame);
       }
-    }
-    if (rnd() < 0.35) {
-      // Дымовая труба.
-      const chx = cx + 5 + Math.floor(rnd() * Math.max(1, w - 12));
-      R(x, chx, top - roofH - 8, 4, 10, '#3A3F47');
-      R(x, chx - 1, top - roofH - 9, 6, 2, '#4D5056');
     }
     cx += w + 2 + Math.floor(rnd() * 5);
   }
-  R(x, 0, base, W, VIEW.h - base, '#2B3A45');
+  R(x, 0, base, W, VIEW.h - base, p.back);
 
   // Хвои перед домами.
   for (let px = 12; px < W; px += 36 + Math.floor(rnd() * 14)) {
     const hgt = 44 + Math.floor(rnd() * 30);
-    pine(x, px, base + 10, hgt, '#24433F', '#31564D', '#3B2C21');
+    pine(x, px, base + 10, hgt, p.tree, p.treeMid, p.trunk);
   }
   return c;
 }
@@ -593,9 +726,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 2) for (let px = rx + ((i * 5) % 9); px < rx + rw - 2; px += 11) R(x, px, eave - hgt + i, 3, 1, '#602D21');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#99523A');
     }
-    R(x, 66, 85, 9, 17, '#6B3A2C');
-    R(x, 67, 85, 2, 17, '#7D4735');
-    R(x, 64, 83, 13, 3, '#432A21');
+    roofChimney(x, 2, 86, eave, hgt, 66, 85, 9, '#6B3A2C', '#7D4735', '#432A21');
     R(x, 0, 117, 90, 2, '#33261F');
     windowBox(x, 16, 128, 10, 12, false, true);
     windowBox(x, 56, 128, 10, 12, true);
@@ -615,15 +746,11 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 1) for (let px = rx + ((i * 7) % 11); px < rx + rw - 3; px += 12) R(x, px, eave - hgt + i, 4, 1, '#2F3A43');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#586771');
     }
-    R(x, 184, 68, 9, 18, '#5B3528');
-    R(x, 185, 68, 2, 18, '#724634');
-    R(x, 182, 66, 13, 3, '#3F2A22');
+    roofChimney(x, 92, 118, eave, hgt, 184, 68, 9, '#5B3528', '#724634', '#3F2A22');
     R(x, 88, 103, 126, 2, '#2C2622');
     windowBox(x, 106, 120, 10, 12, true, true);
     windowBox(x, 136, 120, 10, 12, false);
-    windowBox(x, 188, 120, 10, 12, true);
     windowBox(x, 136, 144, 10, 12, true);
-    windowBox(x, 188, 144, 10, 12, false, true);
     door(x, 104, 176, 22, '#8B3E2C', '#64291D');
   }
 
@@ -640,9 +767,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 0) for (let px = rx + ((i * 3) % 10); px < rx + rw - 3; px += 10) R(x, px, eave - hgt + i, 3, 1, '#55281D');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#8C4C35');
     }
-    R(x, 362, 85, 8, 17, '#5A3F2E');
-    R(x, 362, 85, 2, 17, '#71513C');
-    R(x, 360, 83, 12, 3, '#3C2B20');
+    roofChimney(x, 288, 94, eave, hgt, 362, 85, 8, '#5A3F2E', '#71513C', '#3C2B20');
     R(x, 285, 113, 100, 2, '#2C2520');
     windowBox(x, 322, 124, 10, 12, true, true);
     windowBox(x, 350, 124, 10, 12, false);
@@ -664,9 +789,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 3) for (let px = rx + ((i * 5) % 10); px < rx + rw - 3; px += 12) R(x, px, eave - hgt + i, 3, 1, '#5F2D21');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#9C553D');
     }
-    R(x, 470, 80, 8, 15, '#5B3B2D');
-    R(x, 470, 80, 2, 15, '#734D3A');
-    R(x, 468, 78, 12, 3, '#3E2A21');
+    roofChimney(x, 386, 104, eave, hgt, 470, 80, 8, '#5B3B2D', '#734D3A', '#3E2A21');
     R(x, 383, 109, 110, 2, '#2C2622');
     windowBox(x, 406, 117, 10, 12, true);
     windowBox(x, 432, 117, 10, 12, false);
@@ -707,9 +830,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 2) for (let px = rx + ((i * 5) % 9); px < rx + rw - 3; px += 11) R(x, px, eave - hgt + i, 3, 1, '#2C3740');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#56656F');
     }
-    R(x, 566, 94, 8, 10, '#5B3B2D');
-    R(x, 566, 94, 2, 10, '#734D3A');
-    R(x, 564, 92, 12, 3, '#3E2A21');
+    roofChimney(x, 494, 98, eave, hgt, 566, 94, 8, '#5B3B2D', '#734D3A', '#3E2A21');
     R(x, 491, 119, 104, 2, '#2C2622');
     windowBox(x, 506, 130, 10, 12, true, true);
     windowBox(x, 528, 130, 10, 12, false);
@@ -730,9 +851,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 1) for (let px = rx + ((i * 7) % 10); px < rx + rw - 3; px += 11) R(x, px, eave - hgt + i, 3, 1, '#5E2B1F');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#98523B');
     }
-    R(x, 668, 85, 8, 15, '#5B3B2D');
-    R(x, 668, 85, 2, 15, '#734D3A');
-    R(x, 666, 83, 12, 3, '#3E2A21');
+    roofChimney(x, 602, 88, eave, hgt, 668, 85, 8, '#5B3B2D', '#734D3A', '#3E2A21');
     R(x, 599, 115, 94, 2, '#2C2622');
     windowBox(x, 616, 126, 10, 12, true);
     windowBox(x, 640, 126, 10, 12, false, true);
@@ -754,9 +873,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 0) for (let px = rx + ((i * 5) % 11); px < rx + rw - 4; px += 12) R(x, px, eave - hgt + i, 4, 1, '#2E3A42');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#5B6A75');
     }
-    R(x, 858, 64, 9, 18, '#5B3528');
-    R(x, 858, 64, 2, 18, '#724634');
-    R(x, 856, 62, 13, 3, '#3F2A22');
+    roofChimney(x, 780, 118, eave, hgt, 858, 64, 9, '#5B3528', '#724634', '#3F2A22');
     R(x, 776, 101, 126, 2, '#2C2622');
     windowBox(x, 792, 112, 10, 12, true);
     windowBox(x, 818, 112, 10, 12, false, true);
@@ -779,12 +896,8 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 2) for (let px = rx + ((i * 3) % 10); px < rx + rw - 3; px += 10) R(x, px, eave - hgt + i, 3, 1, '#54261C');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#8B4C37');
     }
-    R(x, 930, 91, 8, 12, '#5A3F2E');
-    R(x, 930, 91, 2, 12, '#71513C');
-    R(x, 928, 89, 12, 3, '#3C2B20');
+    roofChimney(x, 902, 100, eave, hgt, 930, 91, 8, '#5A3F2E', '#71513C', '#3C2B20');
     R(x, 899, 117, 106, 2, '#2C2520');
-    windowBox(x, 914, 128, 10, 12, true);
-    windowBox(x, 938, 128, 10, 12, false, true);
     windowBox(x, 964, 128, 10, 12, true);
     door(x, 976, 176, 22, '#2C4F45', '#1D3A32');
   }
@@ -802,9 +915,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
       if (i % 4 === 1) for (let px = rx + ((i * 7) % 12); px < rx + rw - 4; px += 13) R(x, px, eave - hgt + i, 4, 1, '#5F2B20');
       if (i === 0) R(x, rx + 2, eave - hgt, rw - 4, 1, '#9C543D');
     }
-    R(x, 1020, 58, 10, 18, '#5B3528');
-    R(x, 1020, 58, 2, 18, '#724634');
-    R(x, 1018, 55, 15, 4, '#3F2A22');
+    roofChimney(x, 1004, 146, eave, hgt, 1020, 58, 10, '#5B3528', '#724634', '#3F2A22');
     R(x, 1000, 95, 154, 2, '#2C2622');
     // Окна первого и второго ряда.
     windowBox(x, 1014, 124, 10, 12, true);
@@ -845,11 +956,11 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
     R(x, 1050, 174, 24, 1, '#87755D');
   }
 
-  // Гирлянды флажков между домами.
-  bunting(x, 380, 104, 500, 112, 12);
-  bunting(x, 590, 110, 700, 112, 10);
-  bunting(x, 898, 104, 1012, 92, 14);
-  bunting(x, 92, 102, 214, 108, 10);
+  // Гирлянды привязаны к верхушкам труб: концы не висят в воздухе.
+  bunting(x, 70, 84, 188, 67, 9);
+  bunting(x, 366, 84, 474, 79, 8);
+  bunting(x, 570, 93, 672, 84, 8);
+  bunting(x, 862, 63, 934, 90, 8);
 
   // Уличные фонари.
   lamp(x, 380, 176);
@@ -998,6 +1109,7 @@ function buildStreetWorld(level: LevelDef): HTMLCanvasElement {
     if (level.water.some((w) => gx > w.x - 4 && gx < w.x + w.w + 4)) continue;
     R(x, gx, 175, 1, 1 + Math.floor(rnd() * 2), rnd() < 0.5 ? '#3F6A54' : '#5B7C5B');
   }
+  drawPosters(x, level);
   return c;
 }
 
@@ -1038,7 +1150,7 @@ function drawCrateAt(x: Ctx, cx: number, cy: number, cw: number, chh: number): v
   R(x, cx + cw - 4, cy + chh - 4, 2, 2, '#E0C48C');
 }
 
-function drawScaffold(x: Ctx, s: OneWay, bottom = 204): void {
+function drawScaffold(x: Ctx, s: OneWay, bottom: number = 204): void {
   const { x: sx, y: sy, w: sw } = s;
   for (const px of [sx + 3, sx + Math.floor(sw / 3), sx + Math.floor((sw * 2) / 3), sx + sw - 6]) {
     R(x, px, sy, 3, bottom - sy, '#3A2D22');
@@ -1056,7 +1168,7 @@ function drawScaffold(x: Ctx, s: OneWay, bottom = 204): void {
   R(x, sx + sw - 1, sy + 1, 3, 4, '#D8B474');
 }
 
-function drawAwning(x: Ctx, s: OneWay, green = false): void {
+function drawAwning(x: Ctx, s: OneWay, bottom: number = VIEW.h, green = false): void {
   const { x: ax, y: ay, w: aw } = s;
   R(x, ax - 1, ay - 1, aw + 2, 1, '#2B2620');
   for (let i = 0; i < aw; i += 8) {
@@ -1073,19 +1185,24 @@ function drawAwning(x: Ctx, s: OneWay, green = false): void {
   R(x, ax + aw, ay, 1, 8, '#2B2620');
   R(x, ax - 1, ay + 8, 2, 3, '#2E2A24');
   R(x, ax + aw - 1, ay + 8, 2, 3, '#2E2A24');
+  // Стойки навеса доходят до той поверхности, над которой он установлен.
+  for (const px of [ax + 3, ax + aw - 5]) {
+    R(x, px, ay + 8, 2, Math.max(1, bottom - ay - 8), '#3A2D22');
+    R(x, px, ay + 8, 1, Math.max(1, bottom - ay - 8), '#5C4734');
+  }
 }
 
-function drawLooseOneWay(x: Ctx, s: OneWay): void {
+function drawLooseOneWay(x: Ctx, s: OneWay, bottom: number = VIEW.h): void {
   if (s.kind === 'scaffold') {
-    drawScaffold(x, s);
+    drawScaffold(x, s, bottom);
   } else if (s.kind === 'roof') {
     R(x, s.x - 2, s.y, s.w + 4, 8, '#2B201B');
     R(x, s.x - 2, s.y + 1, s.w + 4, 5, '#8C4935');
     R(x, s.x - 1, s.y + 1, s.w + 2, 1, '#C07A56');
     for (let px = s.x + 3; px < s.x + s.w - 3; px += 7) R(x, px, s.y + 3, 4, 3, '#6D3428');
     for (const px of [s.x + 8, s.x + s.w - 11]) {
-      R(x, px, s.y + 7, 3, 16, '#3C3026');
-      R(x, px, s.y + 7, 1, 16, '#574534');
+      R(x, px, s.y + 7, 3, bottom - s.y - 7, '#3C3026');
+      R(x, px, s.y + 7, 1, bottom - s.y - 7, '#574534');
     }
   } else if (s.kind === 'plank') {
     R(x, s.x - 1, s.y, s.w + 2, 7, '#2B2119');
@@ -1095,8 +1212,8 @@ function drawLooseOneWay(x: Ctx, s: OneWay): void {
       R(x, px, s.y + 2, 1, 4, '#765731');
       R(x, px + 2, s.y + 3, 1, 1, '#4A3420');
     }
-    R(x, s.x + 2, s.y + 8, 2, 13, '#514336');
-    R(x, s.x + s.w - 4, s.y + 8, 2, 13, '#514336');
+    R(x, s.x + 2, s.y + 8, 2, bottom - s.y - 8, '#514336');
+    R(x, s.x + s.w - 4, s.y + 8, 2, bottom - s.y - 8, '#514336');
   } else if (s.kind === 'laundry') {
     R(x, s.x, s.y, s.w, 1, '#443B32');
     const cloth = ['#B5482E', '#E6DBC6', '#C48B2C', '#3F7362'];
@@ -1105,8 +1222,18 @@ function drawLooseOneWay(x: Ctx, s: OneWay): void {
       R(x, px + 1, s.y + 2, 1, 9, 'rgba(242,234,219,0.35)');
     }
   } else {
-    drawAwning(x, s);
+    drawAwning(x, s, bottom);
   }
+}
+
+/** Ближайшая твёрдая земля под платформой; над пропастью — до низа кадра. */
+function supportBottom(level: LevelDef, s: OneWay): number {
+  let bottom: number = VIEW.h;
+  for (const solid of level.solids) {
+    if (solid.kind !== 'ground') continue;
+    if (solid.x < s.x + s.w && solid.x + solid.w > s.x) bottom = Math.min(bottom, solid.y);
+  }
+  return bottom;
 }
 
 function buildRooftopWorld(level: LevelDef): HTMLCanvasElement {
@@ -1144,7 +1271,7 @@ function buildRooftopWorld(level: LevelDef): HTMLCanvasElement {
     // Слуховые окна и тёплые огни.
     const wy = s.y + 20;
     windowBox(x, s.x + 21, wy, 11, 13, i % 2 === 0);
-    if (s.w >= 88) windowBox(x, s.x + s.w - 38, wy, 11, 13, i % 3 !== 1);
+    if (s.w >= 88 && i !== 2) windowBox(x, s.x + s.w - 38, wy, 11, 13, i % 3 !== 1);
     if (s.w >= 115) windowBox(x, s.x + Math.round(s.w / 2) - 5, wy + 26, 11, 13, i % 2 === 1);
     R(x, s.x, s.y + 48, s.w, 2, '#2D3338');
     // Несколько кирпичей-бликов и плющ на нижнем ярусе.
@@ -1164,22 +1291,27 @@ function buildRooftopWorld(level: LevelDef): HTMLCanvasElement {
     R(x, cx - 5, cy - 2, 11, 3, '#2E2520');
     R(x, cx - 4, cy - 2, 8, 1, '#936348');
   }
-  // Антенны на крышах.
-  for (const [ax, ay] of [[128, 176], [720, 112], [846, 144], [1500, 160]] as const) {
+  // Антенны стоят только на фактических коньках, а не в пролётах между ними.
+  for (const i of [0, 2, 4, 6]) {
+    const roof = roofs[i];
+    if (!roof) continue;
+    const ax = roof.x + Math.min(roof.w - 24, Math.max(12, Math.round(roof.w * 0.22)));
+    const ay = roof.y;
     R(x, ax, ay - 21, 1, 21, '#2B343B');
     R(x, ax - 5, ay - 16, 11, 1, '#2B343B');
     R(x, ax - 3, ay - 20, 7, 1, '#2B343B');
     R(x, ax + 6, ay - 12, 1, 2, '#D4A557');
   }
-  // Гилянды через переулки.
-  bunting(x, 150, 120, 198, 112, 9);
-  bunting(x, 310, 103, 362, 92, 8);
-  bunting(x, 700, 78, 752, 102, 9);
-  bunting(x, 1150, 76, 1196, 102, 8);
-  bunting(x, 1268, 105, 1314, 116, 8);
+  // Гирлянды натянуты между верхушками соседних котельных труб.
+  for (const [left, right, sag] of [[0, 1, 9], [2, 3, 10], [4, 5, 11], [6, 7, 9]] as const) {
+    const a = ROOF_CHIMNEYS[left];
+    const b = ROOF_CHIMNEYS[right];
+    if (a && b) bunting(x, a[0], a[1] - 2, b[0], b[1] - 2, sag);
+  }
 
   for (const s of level.solids) if (s.kind === 'crate') drawCrateAt(x, s.x, s.y, s.w, s.h);
-  for (const s of level.oneWays) drawLooseOneWay(x, s);
+  for (const s of level.oneWays) drawLooseOneWay(x, s, supportBottom(level, s));
+  drawPosters(x, level);
   return c;
 }
 
@@ -1203,13 +1335,43 @@ function buildSquareWorld(level: LevelDef): HTMLCanvasElement {
   const rnd = mulberry32(733);
   SQUARE_CHIMNEYS.length = 0;
   R(x, 0, 176, level.width, VIEW.h - 176, '#283A42');
-  // Дальний ряд крыш за площадью.
+  // Дальний ряд домов за площадью. Это фон за спинами героев, поэтому
+  // он приглушён, но у домов есть скаты, трубы и окна: без плоских плит.
+  let rowIndex = 0;
   for (let px = 0; px < level.width; ) {
     const bw = 48 + Math.floor(rnd() * 46);
-    const top = 76 + Math.floor(rnd() * 34);
-    R(x, px, top, bw, 104, '#354750');
-    R(x, px - 2, top - 3, bw + 4, 5, '#29363F');
-    R(x, px + 8, top + 16, 8, 11, rnd() < 0.45 ? '#E4AD62' : '#4F6872');
+    const top = 82 + Math.floor(rnd() * 30);
+    const roofH = 9 + ((rowIndex * 3) % 5);
+    const warm = rnd() < 0.45;
+    R(x, px, top, bw, 176 - top, '#354750');
+    R(x, px, top, 3, 176 - top, '#40535E');
+    R(x, px + bw - 3, top, 3, 176 - top, '#2E3E48');
+    R(x, px, top + 8, bw, 1, '#2D3C46');
+    for (let ty = top + 15; ty < 174; ty += 9) {
+      for (let tx = px + 3 + ((ty / 9 | 0) % 2) * 5; tx < px + bw - 5; tx += 13) {
+        R(x, tx, ty, 5, 1, '#3E505A');
+      }
+    }
+    const chx = px + 10 + ((rowIndex * 17) % Math.max(8, bw - 26));
+    roofChimney(x, px, bw, top, roofH, chx, top - roofH - 5, 5, '#2B3741', '#40535D', '#25323B');
+    for (let r = 0; r < roofH; r++) {
+      const inset = Math.round((1 - (r + 1) / roofH) * ((bw + 6) / 2));
+      const roofColor = r === 0 ? '#566B78' : r % 3 === 1 ? '#405260' : '#34444E';
+      R(x, px - 3 + inset, top - roofH + r, bw + 6 - inset * 2, 1, roofColor);
+    }
+    R(x, px - 1, top - 1, bw + 2, 2, '#283640');
+    for (let wy = top + 15; wy <= 158; wy += 20) {
+      for (let wx = px + 9; wx < px + bw - 10; wx += 17) {
+        const lit = warm ? (wx + wy + rowIndex) % 4 !== 0 : (wx + wy + rowIndex) % 7 === 0;
+        R(x, wx - 1, wy - 1, 8, 10, '#28363F');
+        R(x, wx, wy, 6, 8, lit ? '#C89A63' : '#4D6470');
+        if (lit) R(x, wx, wy, 6, 2, '#E7C18A');
+        else R(x, wx, wy + 6, 6, 2, '#3B505C');
+        R(x, wx + 2, wy, 1, 8, '#28363F');
+        R(x, wx, wy + 4, 6, 1, '#28363F');
+      }
+    }
+    rowIndex++;
     px += bw + 5;
   }
 
@@ -1225,34 +1387,57 @@ function buildSquareWorld(level: LevelDef): HTMLCanvasElement {
       if (hw < 34) break;
       const top = 88 + Math.floor(rnd() * 30);
       const tone = housePalettes[hi % housePalettes.length];
+      const mount = postersFor(level.id).find((p) => p.facadeId === `square-${hx}`);
       brickFill(x, hx, top, hw, 176 - top, tone[0], tone[1], tone[2]);
-      R(x, hx - 2, top - 4, hw + 4, 5, '#2D251F');
-      for (let row = 0; row < 4; row++) R(x, hx + 1 + row * 2, top - 3 + row, hw - 2 - row * 4, 1, '#5B3B2C');
       R(x, hx - 1, top + 1, hw + 2, 2, '#2E2822');
-      // Дымоход на крыше.
+      // Двускатная крыша: конёк сверху, карниз шире книзу (не наоборот).
+      const roofH = 13 + Math.min(7, Math.floor(hw / 15));
+      const peak = top - roofH;
+      // Дымоход рисуем до ската: низ трубы продолжается до поверхности крыши
+      // и частично скрыт ею, а не парит над коньком.
       const chx = hx + 10 + Math.floor(rnd() * Math.max(5, hw - 28));
-      R(x, chx, top - 16, 8, 14, '#4A382E');
-      R(x, chx, top - 16, 2, 14, '#72523D');
-      R(x, chx - 2, top - 18, 12, 3, '#2B221C');
-      SQUARE_CHIMNEYS.push([chx + 4, top - 18]);
+      const chimneyTop = peak - 8;
+      roofChimney(x, hx, hw, top, roofH, chx, chimneyTop, 8, '#4A382E', '#72523D', '#2B221C');
+      SQUARE_CHIMNEYS.push([chx + 4, chimneyTop - 2]);
+      for (let row = 0; row < roofH; row++) {
+        const inset = Math.round((1 - (row + 1) / roofH) * ((hw + 6) / 2));
+        const rx = hx - 3 + inset;
+        const rw = hw + 6 - inset * 2;
+        const roofColor = row === 0 ? '#8A5848' : row % 3 === 2 ? '#59392F' : '#3D2C2A';
+        R(x, rx, peak + row, rw, 1, roofColor);
+        if (row > 2 && row % 3 === 1) {
+          for (let px = rx + 3 + (row % 2) * 4; px < rx + rw - 3; px += 11) R(x, px, peak + row, 5, 1, '#65473C');
+        }
+      }
+      R(x, hx - 2, top - 2, hw + 4, 2, '#2D251F');
+      R(x, hx - 1, top, hw + 2, 2, '#8D644C');
       // Окна: два этажа, где хватает ширины.
       const cols = Math.max(1, Math.floor((hw - 10) / 26));
       for (let cx = 0; cx < cols; cx++) {
         const wx = hx + Math.round(((cx + 0.5) * hw) / cols) - 5;
-        windowBox(x, wx, top + 19, 10, 13, rnd() < 0.62, cx % 2 === 0);
-        if (top + 65 < 150) windowBox(x, wx, top + 50, 10, 13, rnd() < 0.45);
+        const litTop = rnd() < 0.62;
+        if (!mount) windowBox(x, wx, top + 19, 10, 13, litTop, cx % 2 === 0);
+        if (top + 65 < 150) {
+          const litBottom = rnd() < 0.45;
+          if (!mount) windowBox(x, wx, top + 50, 10, 13, litBottom);
+        }
       }
       // Дверь с козырьком.
       if (hw >= 54) {
-        const dx = hx + Math.floor(hw / 2) - 8;
+        const dx = mount ? hx + 3 : hx + Math.floor(hw / 2) - 8;
         door(x, dx, 176, 16, hi % 2 === 0 ? '#2C4F45' : '#4C3B33', '#1E342D');
-        R(x, dx - 3, 148, 22, 3, hi % 2 === 0 ? '#B5482E' : '#C48B2C');
-        R(x, dx - 2, 151, 20, 1, '#2A211B');
+        if (mount) {
+          R(x, dx - 2, 148, 16, 3, hi % 2 === 0 ? '#B5482E' : '#C48B2C');
+          R(x, dx - 1, 151, 14, 1, '#2A211B');
+        } else {
+          R(x, dx - 3, 148, 22, 3, hi % 2 === 0 ? '#B5482E' : '#C48B2C');
+          R(x, dx - 2, 151, 20, 1, '#2A211B');
+        }
       } else if (hw >= 36) {
         windowBox(x, hx + Math.floor(hw / 2) - 5, 132, 10, 14, true);
       }
       // Вывеска-табличка у входа.
-      if (hw >= 64) {
+      if (hw >= 64 && !mount) {
         const sx = hx + 6;
         R(x, sx, top + 41, 22, 11, '#2D251F');
         R(x, sx + 1, top + 42, 20, 9, '#D7B16B');
@@ -1283,25 +1468,36 @@ function buildSquareWorld(level: LevelDef): HTMLCanvasElement {
   });
 
   // Фонари и гирлянды делают площадь местом праздника, а не ещё одной улицей.
-  for (const lx of [62, 604, 1180]) lamp(x, lx, 176);
-  bunting(x, 40, 76, 190, 69, 12);
-  bunting(x, 336, 90, 628, 85, 12);
-  bunting(x, 728, 69, 920, 79, 11);
-  bunting(x, 1068, 83, 1320, 75, 12);
-  // Зелёные флажки с эмблемой-листком над лавками.
-  for (let px = 12; px < level.width - 12; px += 53) {
-    if (level.water.some((w) => px > w.x - 8 && px < w.x + w.w + 8)) continue;
-    const py = 32 + ((px * 7) % 17);
-    R(x, px, py, 1, 9 + ((px * 3) % 11), '#3A352E');
-    R(x, px + 1, py + 1, 8, 7, px % 2 ? '#2E5B4E' : '#3F7362');
-    R(x, px + 3, py + 3, 4, 3, '#E3B055');
-    R(x, px + 4, py + 2, 2, 1, '#E3B055');
+  // Стойки разведены с плакатами, флажками чекпоинтов и вывесками домов.
+  for (const lx of SQUARE_LAMP_XS) lamp(x, lx, 176);
+  // Гирлянды привязаны к дымоходам соседних домов, а не висят в пустоте.
+  for (let i = 0; i + 1 < SQUARE_CHIMNEYS.length; i++) {
+    const a = SQUARE_CHIMNEYS[i];
+    const b = SQUARE_CHIMNEYS[i + 1];
+    const dx = Math.abs(b[0] - a[0]);
+    if (dx < 55 || dx > 190) continue;
+    const left = a[0] < b[0] ? a : b;
+    const right = a[0] < b[0] ? b : a;
+    bunting(x, left[0], left[1], right[0], right[1], Math.min(14, Math.max(6, Math.round(dx * 0.07))));
   }
-  for (const s of level.solids) if (s.kind === 'crate') drawCrateAt(x, s.x, s.y, s.w, s.h);
+  // Зелёные флажки на древках, закреплённых на коньках и трубах.
+  for (let i = 0; i < SQUARE_CHIMNEYS.length; i++) {
+    const [fx, fy] = SQUARE_CHIMNEYS[i];
+    const poleH = 8 + ((i * 3) % 7);
+    const py = fy - poleH;
+    R(x, fx, py, 1, poleH + 1, '#3A352E');
+    R(x, fx + 1, py + 1, 8, 6, i % 2 ? '#2E5B4E' : '#3F7362');
+    R(x, fx + 3, py + 3, 4, 2, '#E3B055');
+    R(x, fx + 4, py + 2, 2, 1, '#E3B055');
+  }
   for (const s of level.oneWays) {
-    if (s.kind === 'awning') drawAwning(x, s, true);
-    else drawLooseOneWay(x, s);
+    if (s.kind === 'awning') drawAwning(x, s, supportBottom(level, s), true);
+    else drawLooseOneWay(x, s, supportBottom(level, s));
   }
+  // Ящики нарисованы поверх навесов: тент уходит за передний ящик лавки,
+  // а не пересекает его неправдоподобно. Коллизии при этом не меняются.
+  for (const s of level.solids) if (s.kind === 'crate') drawCrateAt(x, s.x, s.y, s.w, s.h);
+  drawPosters(x, level);
   return c;
 }
 
@@ -1552,15 +1748,15 @@ interface Mote {
 }
 
 const CHIMNEYS: ReadonlyArray<readonly [number, number]> = [
-  [70, 84],
-  [188, 68],
-  [366, 86],
-  [474, 81],
-  [570, 96],
-  [672, 88],
-  [862, 69],
-  [932, 91],
-  [1025, 62],
+  [70, 83],
+  [188, 66],
+  [366, 83],
+  [474, 78],
+  [570, 92],
+  [672, 83],
+  [862, 62],
+  [934, 89],
+  [1025, 56],
 ];
 
 export interface RendererOptions {
@@ -1593,8 +1789,8 @@ export class Renderer {
   constructor(options: RendererOptions = {}) {
     this.reducedMotion = options.reducedMotion ?? false;
     this.sky = buildSky(LEVEL.theme);
-    this.far = buildFar();
-    this.mid = buildMid();
+    this.far = buildFar(LEVEL.theme);
+    this.mid = buildMid(LEVEL.theme, midLayerWidth(LEVEL));
     this.world = buildWorld(LEVEL);
     this.resetCamera();
   }
@@ -1604,10 +1800,27 @@ export class Renderer {
     if (this.level === level) return;
     this.level = level;
     this.sky = buildSky(level.theme);
+    this.far = buildFar(level.theme);
+    this.mid = buildMid(level.theme, midLayerWidth(level));
     this.world = buildWorld(level);
     this.chimneys =
       level.theme === 'rooftops' ? ROOF_CHIMNEYS : level.theme === 'square' ? SQUARE_CHIMNEYS : CHIMNEYS;
     this.resetCamera();
+  }
+
+  /** Перерисовать запечённый мир после подгрузки декоративных плакатов. */
+  refreshArt(): void {
+    this.world = buildWorld(this.level);
+  }
+
+  /** Смена системной настройки на лету: дым, пыльца и тряска замирают сразу. */
+  setReducedMotion(value: boolean): void {
+    this.reducedMotion = value;
+    if (!value) return;
+    this.smoke = [];
+    this.motes = [];
+    this.particles = [];
+    this.shake = 0;
   }
 
   /** Камера в начало координат (старт, рестарт, возврат в меню). */
@@ -1824,21 +2037,25 @@ export class Renderer {
       }
     }
 
-    for (const s of this.smoke) {
-      s.life -= dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vx += 3 * dt;
-      s.vy -= 1.5 * dt;
+    if (!this.reducedMotion) {
+      for (const s of this.smoke) {
+        s.life -= dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vx += 3 * dt;
+        s.vy -= 1.5 * dt;
+      }
+      this.smoke = this.smoke.filter((s) => s.life > 0);
     }
-    this.smoke = this.smoke.filter((s) => s.life > 0);
-    for (const m of this.motes) {
-      m.life -= dt;
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      m.vy += Math.sin((this.time + m.x * 0.05) * 2) * 3 * dt;
+    if (!this.reducedMotion) {
+      for (const m of this.motes) {
+        m.life -= dt;
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        m.vy += Math.sin((this.time + m.x * 0.05) * 2) * 3 * dt;
+      }
+      this.motes = this.motes.filter((m) => m.life > 0);
     }
-    this.motes = this.motes.filter((m) => m.life > 0);
   }
 
   private drawWater(ctx: Ctx, game: PismoGame): void {

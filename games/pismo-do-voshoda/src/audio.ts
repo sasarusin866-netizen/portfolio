@@ -1,5 +1,6 @@
 /**
- * Звук целиком синтезируется в WebAudio: ни одного аудиофайла.
+ * Короткие эффекты синтезируются в WebAudio. Единственный сэмпл — первые
+ * 15 секунд песни «Я тебя могу» (Цуефа), он звучит один раз в момент победы.
  * AudioContext создаётся только в unlock() из обработчика жеста пользователя.
  */
 
@@ -19,6 +20,15 @@ export type SoundName =
   | 'lose';
 
 const MASTER_GAIN = 0.5;
+export const MUSIC_SECONDS = 15;
+export type MusicState = 'idle' | 'loading' | 'playing' | 'ended' | 'unavailable';
+
+export interface SfxMusicStatus {
+  state: MusicState;
+  elapsed: number;
+  seconds: number;
+  plays: number;
+}
 
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -26,6 +36,22 @@ export class Sfx {
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private failed = false;
+  // Состояние держится отдельно от AudioContext: его можно приостановить
+  // потерей фокуса или игровой паузой, не теряя место в записи.
+  private holdSuspended = false;
+  private musicUrl: string | null = null;
+  private musicBytes: ArrayBuffer | null = null;
+  private musicBuffer: AudioBuffer | null = null;
+  private decodePromise: Promise<void> | null = null;
+  private musicSource: AudioBufferSourceNode | null = null;
+  private musicRequested = false;
+  private musicState: MusicState = 'idle';
+  private musicStartedAt = 0;
+  private musicPlays = 0;
+  private musicGeneration = 0;
+  private musicFailed = false;
+  /** Очередь переходов контекста: поздний resume() не должен победить новый suspend(). */
+  private contextSync: Promise<void> = Promise.resolve();
 
   get isMuted(): boolean {
     return this.muted;
@@ -39,9 +65,170 @@ export class Sfx {
     return this.ctx?.state === 'suspended';
   }
 
+  /** Снимок состояния для тестов; elapsed замирает вместе с контекстом. */
+  get music(): SfxMusicStatus {
+    let elapsed = 0;
+    if (this.musicState === 'playing' && this.ctx) {
+      elapsed = Math.max(0, Math.min(MUSIC_SECONDS, this.ctx.currentTime - this.musicStartedAt));
+    } else if (this.musicState === 'ended') {
+      elapsed = MUSIC_SECONDS;
+    }
+    return { state: this.musicState, elapsed, seconds: MUSIC_SECONDS, plays: this.musicPlays };
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     this.applyGain();
+  }
+
+  /**
+   * Начать заранее скачивать и декодировать запись. Сетевые и кодовые ошибки
+   * тихо переводят только музыку в unavailable: игра и эффекты работают.
+   */
+  prepareMusic(url: string): Promise<void> {
+    this.musicUrl = url;
+    if (this.musicFailed || this.failed) {
+      this.musicState = 'unavailable';
+      return Promise.resolve();
+    }
+    if (typeof fetch !== 'function') {
+      this.musicFailed = true;
+      this.musicState = 'unavailable';
+      return Promise.resolve();
+    }
+    let request: Promise<ArrayBuffer>;
+    try {
+      request = fetch(url).then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      });
+    } catch {
+      this.musicFailed = true;
+      this.musicState = 'unavailable';
+      return Promise.resolve();
+    }
+    return request.then(
+      (bytes) => {
+        if (this.musicUrl !== url) return;
+        this.musicBytes = bytes;
+        this.ensureDecoded();
+      },
+      () => {
+        this.musicFailed = true;
+        this.musicState = 'unavailable';
+      },
+    );
+  }
+
+  private ensureDecoded(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBytes || this.musicBuffer || this.decodePromise || this.musicFailed) return;
+    const bytes = this.musicBytes;
+    this.musicBytes = null;
+    try {
+      // decodeAudioData забирает буфер себе; повторно он не нужен.
+      const promise = ctx.decodeAudioData(bytes);
+      this.decodePromise = promise.then(
+        (buffer) => {
+          this.musicBuffer = buffer;
+          this.maybeStartMusic();
+        },
+        () => {
+          this.musicFailed = true;
+          this.musicSource = null;
+          this.musicState = 'unavailable';
+        },
+      );
+    } catch {
+      this.musicFailed = true;
+      this.decodePromise = null;
+      this.musicState = 'unavailable';
+    }
+  }
+
+  /**
+   * Запросить запись один раз в момент победы. Если контекста ещё нет или
+   * декодирование не закончено, запуск произойдёт из unlock()/обработчика.
+   */
+  startMusic(): void {
+    if (this.musicRequested) return;
+    this.musicRequested = true;
+    this.musicGeneration++;
+    this.musicStartedAt = 0;
+    if (this.musicFailed || this.failed) {
+      this.musicState = 'unavailable';
+      return;
+    }
+    this.musicState = 'loading';
+    if (this.musicBuffer) this.launchMusic();
+    else this.ensureDecoded();
+  }
+
+  private maybeStartMusic(): void {
+    if (this.musicRequested && this.musicBuffer && this.musicState === 'loading') this.launchMusic();
+  }
+
+  private launchMusic(): void {
+    const ctx = this.ctx;
+    const master = this.master;
+    const buffer = this.musicBuffer;
+    if (!ctx || !master || !buffer || !this.musicRequested || this.musicState !== 'loading') return;
+    const generation = ++this.musicGeneration;
+    let source: AudioBufferSourceNode | null = null;
+    try {
+      source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = false;
+      source.connect(master);
+      this.musicSource = source;
+      this.musicStartedAt = ctx.currentTime;
+      this.musicPlays++;
+      this.musicState = 'playing';
+      source.onended = (): void => {
+        if (this.musicSource !== source || this.musicGeneration !== generation) return;
+        this.musicSource = null;
+        this.musicState = 'ended';
+        try {
+          source?.disconnect();
+        } catch {
+          /* узел уже отключён */
+        }
+      };
+      source.start(ctx.currentTime, 0, Math.min(MUSIC_SECONDS, buffer.duration));
+    } catch {
+      if (source) {
+        source.onended = null;
+        try {
+          source.disconnect();
+        } catch {
+          /* узел уже отключён */
+        }
+      }
+      this.musicSource = null;
+      this.musicState = 'unavailable';
+    }
+  }
+
+  /** Сброс при старте/рестарте/выходе в меню/поражении. Запись не циклится. */
+  stopMusic(): void {
+    this.musicRequested = false;
+    this.musicGeneration++;
+    const source = this.musicSource;
+    this.musicSource = null;
+    this.musicState = 'idle';
+    this.musicStartedAt = 0;
+    if (!source) return;
+    source.onended = null;
+    try {
+      source.stop();
+    } catch {
+      /* источник ещё не начался или уже остановлен */
+    }
+    try {
+      source.disconnect();
+    } catch {
+      /* узел уже отключён */
+    }
   }
 
   private applyGain(): void {
@@ -52,6 +239,26 @@ export class Sfx {
     } catch {
       this.master.gain.value = target;
     }
+  }
+
+  private syncContext(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.contextSync = this.contextSync.then(
+      async () => {
+        if (ctx !== this.ctx) return;
+        try {
+          if (this.holdSuspended) {
+            if (ctx.state === 'running') await ctx.suspend();
+          } else if (ctx.state === 'suspended') {
+            await ctx.resume();
+          }
+        } catch {
+          /* пауза или возобновление звука не критичны для игры */
+        }
+      },
+      () => undefined,
+    );
   }
 
   /** Вызывать из keydown / pointerdown: только после жеста создаём звук. */
@@ -80,29 +287,25 @@ export class Sfx {
           data[i] = (seed / 4294967296) * 2 - 1;
         }
         this.noiseBuffer = buf;
+        this.ensureDecoded();
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+      if (!this.holdSuspended) {
+        this.syncContext();
+        this.maybeStartMusic();
+      }
     } catch {
       this.failed = true;
     }
   }
 
   suspend(): void {
-    if (!this.ctx || this.ctx.state !== 'running') return;
-    try {
-      void this.ctx.suspend().catch(() => undefined);
-    } catch {
-      /* пауза звука не критична */
-    }
+    this.holdSuspended = true;
+    this.syncContext();
   }
 
   resume(): void {
-    if (!this.ctx || this.ctx.state !== 'suspended') return;
-    try {
-      void this.ctx.resume().catch(() => undefined);
-    } catch {
-      /* нечего возобновлять */
-    }
+    this.holdSuspended = false;
+    this.syncContext();
   }
 
   private tone(
@@ -164,9 +367,9 @@ export class Sfx {
 
   play(name: SoundName): void {
     if (!this.ctx || !this.master || this.failed) return;
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' && !this.holdSuspended) {
       // Жест мог прийти до возобновления контекста: пробуем ещё раз.
-      void this.ctx.resume().catch(() => undefined);
+      this.syncContext();
     }
     switch (name) {
       case 'ui':

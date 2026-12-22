@@ -16,8 +16,9 @@ import {
   writeMuted,
 } from './game';
 import type { GameEvent, InputFrame, LevelDef, Snapshot } from './game';
-import { Renderer } from './render';
+import { Renderer, loadPosterArt } from './render';
 import { Sfx } from './audio';
+import type { SfxMusicStatus } from './audio';
 import './style.css';
 
 type Mode = 'loading' | 'menu' | 'playing' | 'paused' | 'won' | 'lost';
@@ -32,6 +33,7 @@ interface PismoTestHook {
     levelTitle: string;
     celebrating: boolean;
     celebrationLeft: number;
+    music: SfxMusicStatus;
   };
   teleport(x: number, y: number): void;
   setTimeLeft(seconds: number): void;
@@ -76,11 +78,14 @@ let celebrating = false;
 let celebrationLeft = 0;
 const sfx = new Sfx();
 sfx.setMuted(muted);
+void sfx.prepareMusic(`${import.meta.env.BASE_URL}assets/music/victory-15s.m4a`);
 
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const renderer = new Renderer({ reducedMotion: motionQuery.matches });
+const posterLoad = loadPosterArt(import.meta.env.BASE_URL);
+void posterLoad.then(() => renderer.refreshArt());
 const applyMotionPreference = (): void => {
-  renderer.reducedMotion = motionQuery.matches;
+  renderer.setReducedMotion(motionQuery.matches);
 };
 if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', applyMotionPreference);
 else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(applyMotionPreference);
@@ -299,10 +304,20 @@ function onWindowBlur(): void {
   touchJumpQueued = false;
   for (const b of touchButtons) b.classList.remove('is-down');
   if (mode === 'playing') pauseGame(true);
+  else if (mode === 'won') sfx.suspend();
 }
 
 function onVisibilityChange(): void {
-  if (document.hidden && mode === 'playing') pauseGame(true);
+  if (document.hidden) {
+    if (mode === 'playing') pauseGame(true);
+    else if (mode === 'won') sfx.suspend();
+  } else if (mode === 'won') {
+    sfx.resume();
+  }
+}
+
+function onWindowFocus(): void {
+  if (!document.hidden && mode === 'won') sfx.resume();
 }
 
 function bindHold(button: HTMLButtonElement, down: () => void, up: () => void): void {
@@ -348,6 +363,7 @@ bindHold(
 window.addEventListener('keydown', onKeyDown, { passive: false });
 window.addEventListener('keyup', onKeyUp);
 window.addEventListener('blur', onWindowBlur);
+window.addEventListener('focus', onWindowFocus);
 document.addEventListener('visibilitychange', onVisibilityChange);
 document.addEventListener('pointerdown', () => sfx.unlock(), { passive: true });
 
@@ -452,6 +468,8 @@ function startGame(): void {
   renderer.setLevel(game.level);
   renderer.resetCamera();
   clearHeld();
+  sfx.stopMusic();
+  sfx.resume();
   sfx.unlock();
   resetTransient();
   setMode('playing');
@@ -467,6 +485,7 @@ function enterMenu(): void {
   game.best = best;
   renderer.setLevel(game.level);
   renderer.resetCamera();
+  sfx.stopMusic();
   sfx.resume();
   resetTransient();
   setMode('menu');
@@ -524,6 +543,8 @@ function onWin(): void {
     winHint.textContent = 'Enter или Space: следующий район.';
   }
   resetTransient();
+  // Только запись: синтетическую фанфару с ней не смешиваем.
+  sfx.startMusic();
   // Сначала показываем живой жест 67 на канвасе, карточка итога откроется после него.
   celebrating = true;
   celebrationLeft = renderer.reducedMotion ? 1.2 : 2.8;
@@ -539,6 +560,7 @@ function finishCelebration(): void {
 }
 
 function onLose(): void {
+  sfx.stopMusic();
   loseSummary.textContent = `Собрано писем: ${game.letters} из ${game.level.letters.length}.`;
   resetTransient();
   setMode('lost');
@@ -580,7 +602,6 @@ function handleEvents(events: GameEvent[]): void {
         sfx.play('bump');
         break;
       case 'win':
-        sfx.play('win');
         break;
       case 'lose':
         sfx.play('lose');
@@ -755,6 +776,7 @@ if (hookAllowed) {
         levelTitle: game.level.title,
         celebrating,
         celebrationLeft,
+        music: sfx.music,
       };
     },
     teleport(x: number, y: number) {
