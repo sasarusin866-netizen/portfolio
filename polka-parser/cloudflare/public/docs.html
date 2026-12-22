@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API демо: Полка</title>
+  <meta name="description" content="Справочник по локальному API демо Полка.">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="legal-page">
+  <div class="page">
+    <header class="legal-top">
+      <a class="legal-back" href="/">Назад к демо «Полка»</a>
+    </header>
+    <main>
+      <div class="legal-head">
+        <p class="eyebrow">Справочник</p>
+        <h1>API демо</h1>
+        <p class="legal-meta">Локальный сервер · JSON · версия 1.0.0</p>
+      </div>
+      <div class="legal-body">
+        <p>Демо запускается на <code>http://127.0.0.1:8010</code> и принимает запросы только с этой машины. Готовая схема OpenAPI доступна по адресу <a href="/openapi.json">/openapi.json</a>. Эта страница описывает те же маршруты обычным текстом и не загружает внешних скриптов.</p>
+
+        <h2>GET /api/categories</h2>
+        <p>Возвращает список из 10 разрешённых категорий, лимит страниц демо и имя источника. Поле <code>slug</code> используется в поле <code>category</code> запроса. Фрагмент ответа:</p>
+<pre><code>{
+  "categories": [{"slug": "travel", "title": "Путешествия"}],
+  "max_pages": 5,
+  "source": "books.toscrape.com"
+}</code></pre>
+
+        <h2>POST /api/books</h2>
+        <p>Собирает каталог и возвращает книги вместе со сводкой. Тело запроса в формате JSON:</p>
+<pre><code>{
+  "category": "travel",
+  "pages": 2,
+  "max_price": 40,
+  "min_rating": 0
+}</code></pre>
+        <ul>
+          <li><code>category</code> обязателен и должен быть слагом из списка категорий.</li>
+          <li><code>pages</code> от 1 до 5, по умолчанию 5. Обход останавливается, если следующей страницы нет.</li>
+          <li><code>max_price</code> необязателен: число не меньше 0 в GBP. <code>null</code> означает отсутствие ограничения.</li>
+          <li><code>min_rating</code> от 0 до 5, по умолчанию 0.</li>
+        </ul>
+        <p>Ответ содержит массив <code>books</code> и объект <code>summary</code>. Книга: <code>title</code>, <code>price</code>, <code>currency</code>, <code>rating</code>, <code>availability</code>, <code>category</code>, <code>url</code>, <code>image_url</code>. Сводка: <code>category</code>, <code>category_title</code>, <code>pages</code>, <code>pages_fetched</code>, <code>max_price</code>, <code>min_rating</code>, <code>found</code>, <code>filtered</code>, <code>returned</code>, <code>elapsed_seconds</code>, <code>collected_at</code>, <code>source</code>, <code>cached</code>. Поле <code>cached</code> истинно, если результат взят из памяти без нового запроса к источнику.</p>
+
+        <h2>GET /api/export.xlsx и GET /api/export.csv</h2>
+        <p>Те же параметры, что у <code>POST /api/books</code>, передаются в строке запроса. Например:</p>
+<pre><code>/api/export.xlsx?category=travel&amp;pages=2&amp;max_price=40&amp;min_rating=0</code></pre>
+        <p>Ответ содержит файл с заголовком <code>Content-Disposition: attachment</code> и именем <code>polka-travel.xlsx</code> или <code>polka-travel.csv</code>. Экспорт использует общий кэш и тот же сбор, что и <code>POST</code>. Файлы не сохраняются на диск сервера.</p>
+
+        <h2>Ошибки</h2>
+        <p>Ошибки возвращаются в одном формате:</p>
+<pre><code>{
+  "error": {
+    "code": "validation_error",
+    "message": "Число страниц: от 1 до 5."
+  }
+}</code></pre>
+        <ul>
+          <li>422, <code>validation_error</code>: неверные или отсутствующие параметры, неизвестная категория.</li>
+          <li>502, <code>source_unavailable</code>: источник не ответил после повторов.</li>
+          <li>500, <code>internal_error</code>: непредвиденная ошибка демо.</li>
+        </ul>
+        <p>Неизвестные адреса, произвольные URL и категории вне словаря отклоняются до обращения к сайту. Число 0 допустимо для рейтинга и максимальной цены.</p>
+
+        <h2>Служебные адреса</h2>
+        <p><code>GET /health</code> возвращает <code>{"status": "ok", "service": "polka"}</code>. <code>GET /openapi.json</code> отдаёт схему API. Кэш живёт 5 минут в оперативной памяти одного процесса и очищается при перезапуске. Демо не требует регистрации, не устанавливает cookies и не использует аналитику.</p>
+      </div>
+      <nav class="legal-nav" aria-label="Другие страницы">
+        <a href="/">Демо «Полка»</a>
+        <a href="/legal/privacy">Политика конфиденциальности</a>
+        <a href="/legal/offer">Условия использования</a>
+      </nav>
+    </main>
+    <footer class="footer">
+      <p>Демо. Данные: books.toscrape.com</p>
+    </footer>
+  </div>
+</body>
+</html>

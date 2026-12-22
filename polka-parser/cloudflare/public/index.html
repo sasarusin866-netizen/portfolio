@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Полка: каталог книг в таблицу</title>
+  <meta name="description" content="Полка собирает каталог учебного книжного магазина books.toscrape.com в Excel и CSV.">
+  <meta name="theme-color" content="#F2EADB">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#catalog">Перейти к каталогу</a>
+  <div class="page">
+    <header class="masthead">
+      <div class="topline">
+        <span>Полка / выпуск 01</span>
+        <span>Учебный каталог books.toscrape.com</span>
+      </div>
+      <div class="masthead-grid">
+        <div class="brand">
+          <p class="eyebrow">Сбор данных для таблиц</p>
+          <h1>Полка</h1>
+        </div>
+        <div class="lead">
+          <p>Каталог учебного книжного магазина <strong>books.toscrape.com</strong> в Excel и CSV: название, цена в фунтах, рейтинг, наличие и ссылки на товар.</p>
+          <p class="small">Выберите категорию и границы выборки. Один запрос собирает до пяти страниц каталога, то есть до 100 карточек.</p>
+        </div>
+      </div>
+      <div class="masthead-foot" aria-hidden="true">
+        <span>10 категорий</span>
+        <span>до 5 страниц</span>
+        <span>XLSX / CSV</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="control" aria-labelledby="form-title">
+        <div class="section-mark">
+          <span class="num">01</span>
+          <h2 id="form-title">Что собрать</h2>
+        </div>
+        <form id="catalog-form" novalidate>
+          <div class="field field-category">
+            <label for="category">Категория</label>
+            <select id="category" name="category" required>
+              <option value="">Загружаем список...</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pages">Страниц <span>1-5</span></label>
+            <input id="pages" name="pages" type="number" min="1" max="5" step="1" value="2" inputmode="numeric" required>
+          </div>
+          <div class="field">
+            <label for="max-price">Цена до <span>GBP</span></label>
+            <input id="max-price" name="max_price" type="number" min="0" step="0.01" placeholder="Без ограничения" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="min-rating">Рейтинг от <span>0-5</span></label>
+            <select id="min-rating" name="min_rating">
+              <option value="0">Любой</option>
+              <option value="1">1 и выше</option>
+              <option value="2">2 и выше</option>
+              <option value="3">3 и выше</option>
+              <option value="4">4 и выше</option>
+              <option value="5">5 из 5</option>
+            </select>
+          </div>
+          <button class="btn primary" type="submit" id="submit-btn">Собрать каталог</button>
+        </form>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <p class="form-note">Сервер ходит только на books.toscrape.com. Готовый результат хранится в памяти демо 5 минут, поэтому повторный запрос с теми же параметрами не нагружает источник.</p>
+      </section>
+
+      <section class="results" id="catalog" aria-labelledby="results-title">
+        <div class="results-head">
+          <div class="section-mark">
+            <span class="num">02</span>
+            <h2 id="results-title">Каталог</h2>
+          </div>
+          <p class="results-side">Цена указана в фунтах стерлингов. Наличие и рейтинг взяты из карточки товара.</p>
+        </div>
+        <div id="summary" aria-live="polite">
+          <p class="summary-idle">Сводка появится после первого сбора.</p>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <div id="result-area" aria-live="polite">
+          <div class="message-block message-idle">
+            <h3>Таблица появится здесь</h3>
+            <p>Выберите категорию, число страниц и фильтры. Первый сбор идёт на сайт, повторный в течение пяти минут берётся из памяти демо.</p>
+          </div>
+        </div>
+        <div class="downloads">
+          <div>
+            <p class="eyebrow">Выгрузка</p>
+            <p class="downloads-note" id="downloads-note">Кнопки откроются после первого сбора.</p>
+          </div>
+          <div class="download-buttons">
+            <button type="button" class="btn secondary" id="download-xlsx" disabled>Скачать XLSX</button>
+            <button type="button" class="btn secondary" id="download-csv" disabled>Скачать CSV</button>
+          </div>
+        </div>
+        <p class="status export-status" id="download-status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Демо. Данные: books.toscrape.com</p>
+      <nav aria-label="Правовая информация">
+        <a href="/legal/offer">Условия использования</a>
+        <a href="/legal/privacy">Политика конфиденциальности</a>
+      </nav>
+    </footer>
+  </div>
+  <noscript><p>Для работы демо включите JavaScript. Страницы условий и политики доступны и без него.</p></noscript>
+</body>
+</html>

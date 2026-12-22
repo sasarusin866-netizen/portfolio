@@ -1,0 +1,15 @@
+{
+  "name": "polka-parser",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Полка — учебный парсер каталога books.toscrape.com на Cloudflare Workers (порт FastAPI-демо).",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.1"
+  }
+}
